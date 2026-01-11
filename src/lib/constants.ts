@@ -1,10 +1,10 @@
 import type { Printer, Material } from './types';
 
 export const MATERIALS: Material[] = [
-    { name: "PLA+", costPerGram: 0.015, density: 1.24 },
-    { name: "PETG", costPerGram: 0.017, density: 1.27 },
-    { name: "ABS", costPerGram: 0.016, density: 1.04 },
-    { name: "TPU", costPerGram: 0.02, density: 1.20 },
+    { name: "PLA+", costPerGram: 0.021, density: 1.24 },
+    { name: "PETG", costPerGram: 0.0238, density: 1.27 },
+    { name: "ABS", costPerGram: 0.0224, density: 1.04 },
+    { name: "TPU", costPerGram: 0.028, density: 1.20 },
 ];
 
 export const PRINTERS: Printer[] = [
