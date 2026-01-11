@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3 } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
@@ -27,6 +27,7 @@ import * as THREE from "three";
 import { OrbitControls } from 'three-stdlib';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
   ssr: false,
@@ -42,37 +43,33 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
 
 const GeneratedModelViewer = () => {
   const mountRef = React.useRef<HTMLDivElement>(null);
+  const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
 
   React.useEffect(() => {
     if (!mountRef.current) return;
 
     const currentMount = mountRef.current;
 
-    // Scene
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111827); // bg-gray-900
+    scene.background = new THREE.Color(0x111827); 
 
-    // Camera
     const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 1000);
     camera.position.z = 5;
 
-    // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+    rendererRef.current = renderer;
     currentMount.appendChild(renderer.domElement);
     
-    // Controls
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
 
-    // Cube
     const geometry = new THREE.BoxGeometry(2, 2, 2);
     const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.2, roughness: 0.6 });
     const cube = new THREE.Mesh(geometry, material);
     cube.name = "placeholder_cube";
     scene.add(cube);
     
-    // Lights
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
     scene.add(ambientLight);
     const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -81,7 +78,6 @@ const GeneratedModelViewer = () => {
 
     let animationFrameId: number;
 
-    // Animation
     const animate = () => {
       animationFrameId = requestAnimationFrame(animate);
       cube.rotation.x += 0.005;
@@ -100,15 +96,19 @@ const GeneratedModelViewer = () => {
     };
     window.addEventListener('resize', handleResize);
 
-    // Cleanup
     return () => {
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
       if (currentMount && renderer.domElement) {
-        currentMount.removeChild(renderer.domElement);
+          try {
+            currentMount.removeChild(renderer.domElement);
+          } catch (e) {
+            console.warn("Could not remove renderer dom element", e)
+          }
       }
       geometry.dispose();
       material.dispose();
+      renderer.dispose();
     };
   }, []);
 
@@ -120,6 +120,17 @@ type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "re
 type PrintCheck = "ok" | "too_large" | "not_checked";
 type StudioState = "idle" | "analyzing" | "generating_views" | "generating_model" | "complete";
 type StudioMode = "single" | "collage";
+type Language = "LU" | "EN" | "DE" | "FR" | "PT" | "ES" | "NL";
+
+const LANGUAGES: {id: Language, label: string}[] = [
+    {id: "LU", label: "Lëtzebuergesch"},
+    {id: "EN", label: "English"},
+    {id: "DE", label: "Deutsch"},
+    {id: "FR", label: "Français"},
+    {id: "PT", label: "Português"},
+    {id: "ES", label: "Español"},
+    {id: "NL", label: "Nederlands"},
+];
 
 const ANGLES: {id: string; label: string}[] = [
     {id: "left_45", label: "Left 45°"},
@@ -157,6 +168,7 @@ export default function Home() {
   const [error, setError] = React.useState<string | null>(null);
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
+  const [language, setLanguage] = React.useState<Language>("LU");
 
   // 3D Studio State
   const [studioState, setStudioState] = React.useState<StudioState>("idle");
@@ -194,22 +206,23 @@ export default function Home() {
     return MATERIALS.find(m => m.name === selectedMaterialTypeName);
   }, [selectedMaterialTypeName]);
 
-  // When material type changes, reset color selection
   React.useEffect(() => {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm]);
+  }, [selectedMaterialType, costForm.setValue]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
     if (newFiles && newFiles.length > 0) {
       const validFiles = Array.from(newFiles).filter(file => 
-        file.name.toLowerCase().endsWith(".stl") || file.name.toLowerCase().endsWith(".obj")
+        file.name.toLowerCase().endsWith(".stl") || 
+        file.name.toLowerCase().endsWith(".obj") ||
+        file.name.toLowerCase().endsWith(".3mf")
       );
       
       if (validFiles.length !== newFiles.length) {
-          setError("Invalid file type detected. Please upload only STL or OBJ files.");
+          setError("Invalid file type. Please upload only STL, OBJ, or 3MF files.");
           setAppState("error");
       } else {
           setFiles(prevFiles => {
@@ -308,7 +321,6 @@ export default function Home() {
   
   const handleDragLeave = (e: React.DragEvent) => {
     handleDragEvents(e);
-    // Do not set to idle if we are over a child element
     if (e.currentTarget.contains(e.relatedTarget as Node)) {
         return;
     }
@@ -460,7 +472,6 @@ ${settingsForm.getValues('modelDescription')}
     setStudioState("analyzing");
     setStudioProgress(10);
 
-    // Simulate AI analysis and generation
     setTimeout(() => {
       setStudioState("generating_views");
       setStudioProgress(40);
@@ -483,12 +494,29 @@ ${settingsForm.getValues('modelDescription')}
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
-        <header className="flex items-center gap-4 p-4 sm:p-8 border-b">
-            <Logo className="h-12 w-12 text-primary" />
-            <div>
-              <h1 className="text-3xl font-headline font-bold text-primary-foreground/90">CheopsPrintCost</h1>
-              <p className="text-muted-foreground">3D Print Cost Estimator & 3D Studio</p>
+        <header className="flex items-center justify-between gap-4 p-4 sm:p-8 border-b">
+            <div className="flex items-center gap-4">
+                <Logo className="h-12 w-12 text-primary" />
+                <div>
+                  <h1 className="text-3xl font-headline font-bold text-primary-foreground/90">CheopsPrintCost</h1>
+                  <p className="text-muted-foreground">{`[${language}] 3D Print Cost Estimator & 3D Studio`}</p>
+                </div>
             </div>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon">
+                        <Languages className="h-5 w-5"/>
+                        <span className="sr-only">Change Language</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    {LANGUAGES.map(lang => (
+                        <DropdownMenuItem key={lang.id} onSelect={() => setLanguage(lang.id)}>
+                            {lang.label}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
         </header>
 
       <main className="flex flex-col gap-8 p-4 sm:p-8 max-w-screen-2xl mx-auto">
@@ -501,16 +529,16 @@ ${settingsForm.getValues('modelDescription')}
           >
             <div className="text-center text-white bg-primary/90 p-12 rounded-lg shadow-2xl border-2 border-dashed border-primary-foreground">
               <UploadCloud className="mx-auto h-16 w-16 mb-4" />
-              <h2 className="text-2xl font-bold">Drop your 3D model(s) here</h2>
-              <p className="text-lg">Supports .STL and .OBJ files</p>
+              <h2 className="text-2xl font-bold">{`[${language}] Drop your 3D model(s) here`}</h2>
+              <p className="text-lg">{`[${language}] Supports .STL, .OBJ, and .3MF files`}</p>
             </div>
           </div>
         )}
 
         <Tabs defaultValue="cost-estimator" className="w-full">
           <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="cost-estimator">Cost Estimator</TabsTrigger>
-            <TabsTrigger value="3d-studio">3D Studio</TabsTrigger>
+            <TabsTrigger value="cost-estimator">{`[${language}] Cost Estimator`}</TabsTrigger>
+            <TabsTrigger value="3d-studio">{`[${language}] 3D Studio`}</TabsTrigger>
           </TabsList>
           <TabsContent value="cost-estimator">
             <div className="h-[60vh] w-full mt-8">
@@ -532,16 +560,16 @@ ${settingsForm.getValues('modelDescription')}
                         <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <UploadCloud className="text-primary" />
-                            Upload & Configure
+                            {`[${language}] Upload & Configure`}
                         </CardTitle>
-                        <CardDescription>Upload your .STL or .OBJ file(s) and select your printer.</CardDescription>
+                        <CardDescription>{`[${language}] Upload your .STL, .OBJ or .3MF file(s) and select your printer.`}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
                           <div>
-                            <Label htmlFor="printer-select">Printer</Label>
+                            <Label htmlFor="printer-select">{`[${language}] Printer`}</Label>
                             <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
                               <SelectTrigger id="printer-select">
-                                <SelectValue placeholder="Select a printer" />
+                                <SelectValue placeholder={`[${language}] Select a printer`} />
                               </SelectTrigger>
                               <SelectContent>
                                 {PRINTERS.map(printer => (
@@ -554,22 +582,22 @@ ${settingsForm.getValues('modelDescription')}
                           </div>
 
                           <div>
-                            <Label htmlFor="file-upload">Model Files</Label>
-                            <Input id="file-upload" type="file" accept=".stl,.obj" className="hidden" multiple
+                            <Label htmlFor="file-upload">{`[${language}] Model Files`}</Label>
+                            <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple
                                     onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
                             <label htmlFor="file-upload" 
                                     className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
                                                 isProcessing ? "cursor-not-allowed opacity-50" : "")}>
                                 <div className="flex flex-col items-center justify-center pt-5 pb-6">
                                     <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
-                                    <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                                    <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">{`[${language}] Click to upload`}</span>{` [${language}] or drag and drop`}</p>
                                 </div>
                             </label>
                           </div>
 
                            {files.length > 0 && (
                               <div className="space-y-2">
-                                  <Label>Loaded Models</Label>
+                                  <Label>{`[${language}] Loaded Models`}</Label>
                                   <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
                                       {files.map((file, index) => (
                                           <div key={index} className="flex items-center justify-between text-sm p-1 bg-secondary/20 rounded-sm">
@@ -589,7 +617,7 @@ ${settingsForm.getValues('modelDescription')}
                     {error && (
                         <Alert variant="destructive">
                         <AlertCircle className="h-4 w-4" />
-                        <AlertTitle>Error</AlertTitle>
+                        <AlertTitle>{`[${language}] Error`}</AlertTitle>
                         <AlertDescription>{error}</AlertDescription>
                         </Alert>
                     )}
@@ -600,25 +628,25 @@ ${settingsForm.getValues('modelDescription')}
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                             <Info className="text-primary" />
-                            Model Information
+                            {`[${language}] Model Information`}
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 gap-4 text-sm">
                             {printCheck === 'too_large' && modelData.dimensions && (
                                 <Alert variant="destructive">
                                     <XCircle className="h-4 w-4" />
-                                    <AlertTitle>Model Too Large</AlertTitle>
+                                    <AlertTitle>{`[${language}] Model Too Large`}</AlertTitle>
                                     <AlertDescription>
-                                        The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm). Please scale it down or remove items.
+                                        {`[${language}] The model's dimensions (${modelData.dimensions.width.toFixed(1)}x${modelData.dimensions.depth.toFixed(1)}x${modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume (${selectedPrinter.buildVolume.width}x${selectedPrinter.buildVolume.depth}x${selectedPrinter.buildVolume.height} mm). Please scale it down or remove items.`}
                                     </AlertDescription>
                                 </Alert>
                             )}
                             {printCheck === 'ok' && (
                                 <Alert>
                                     <CheckCircle className="h-4 w-4" />
-                                    <AlertTitle>Ready to Print</AlertTitle>
+                                    <AlertTitle>{`[${language}] Ready to Print`}</AlertTitle>
                                     <AlertDescription>
-                                        The model fits within the selected printer's build volume.
+                                        {`[${language}] The model fits within the selected printer's build volume.`}
                                     </AlertDescription>
                                 </Alert>
                             )}
@@ -627,18 +655,18 @@ ${settingsForm.getValues('modelDescription')}
                               <div key={index} className="p-2 rounded-md bg-secondary/20">
                                 <p className="font-semibold truncate">{info.name}</p>
                                 <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
-                                  <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/> Volume:</div>
+                                  <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/>{`[${language}] Volume`}:</div>
                                   <div>{info.volume.toFixed(2)} cm³</div>
-                                  <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material (shell):</div>
+                                  <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/>{`[${language}] Material (shell)`}:</div>
                                   <div>{info.materialGrams.toFixed(2)} g</div>
                                 </div>
                               </div>
                             ))}
                              <Separator />
                              <div className="font-bold grid grid-cols-2 gap-4">
-                                <div>Total Volume:</div>
+                                <div>{`[${language}] Total Volume`}:</div>
                                 <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
-                                <div>Total Material (shell):</div>
+                                <div>{`[${language}] Total Material (shell)`}:</div>
                                 <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
                             </div>
                         </CardContent>
@@ -652,7 +680,7 @@ ${settingsForm.getValues('modelDescription')}
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2">
                             <Calculator className="text-primary" />
-                            Cost Estimator
+                            {`[${language}] Cost Estimator`}
                             </CardTitle>
                         </CardHeader>
                         <Form {...costForm}>
@@ -663,17 +691,17 @@ ${settingsForm.getValues('modelDescription')}
                                 name="modelComplexity"
                                 render={({ field }) => (
                                     <FormItem>
-                                    <FormLabel>Model Complexity / Supports</FormLabel>
+                                    <FormLabel>{`[${language}] Model Complexity / Supports`}</FormLabel>
                                     <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
                                         <FormControl>
                                         <SelectTrigger>
-                                            <SelectValue placeholder="Select the complexity of your model(s)" />
+                                            <SelectValue placeholder={`[${language}] Select the complexity of your model(s)`} />
                                         </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
-                                        <SelectItem value="simple">Simple (e.g. basic shapes, few supports)</SelectItem>
-                                        <SelectItem value="moderate">Moderate (e.g. some details, some supports)</SelectItem>
-                                        <SelectItem value="complex">Complex (e.g. intricate details, many supports)</SelectItem>
+                                        <SelectItem value="simple">{`[${language}] Simple (e.g. basic shapes, few supports)`}</SelectItem>
+                                        <SelectItem value="moderate">{`[${language}] Moderate (e.g. some details, some supports)`}</SelectItem>
+                                        <SelectItem value="complex">{`[${language}] Complex (e.g. intricate details, many supports)`}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                     <FormMessage />
@@ -685,11 +713,11 @@ ${settingsForm.getValues('modelDescription')}
                                   name="layerHeight"
                                   render={({ field }) => (
                                     <FormItem>
-                                      <FormLabel>Layer Height / Quality</FormLabel>
+                                      <FormLabel>{`[${language}] Layer Height / Quality`}</FormLabel>
                                       <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
                                         <FormControl>
                                           <SelectTrigger>
-                                            <SelectValue placeholder="Select print quality" />
+                                            <SelectValue placeholder={`[${language}] Select print quality`} />
                                           </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -709,11 +737,11 @@ ${settingsForm.getValues('modelDescription')}
                                   name="materialTypeName"
                                   render={({ field }) => (
                                     <FormItem>
-                                      <FormLabel>Printing Material</FormLabel>
+                                      <FormLabel>{`[${language}] Printing Material`}</FormLabel>
                                       <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
                                         <FormControl>
                                           <SelectTrigger>
-                                            <SelectValue placeholder="Select a material" />
+                                            <SelectValue placeholder={`[${language}] Select a material`} />
                                           </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -733,11 +761,11 @@ ${settingsForm.getValues('modelDescription')}
                                   name="materialColorName"
                                   render={({ field }) => (
                                     <FormItem>
-                                      <FormLabel>Color / Type</FormLabel>
+                                      <FormLabel>{`[${language}] Color / Type`}</FormLabel>
                                       <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
                                         <FormControl>
                                           <SelectTrigger>
-                                            <SelectValue placeholder="Select color or type" />
+                                            <SelectValue placeholder={`[${language}] Select color or type`} />
                                           </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -760,11 +788,11 @@ ${settingsForm.getValues('modelDescription')}
                                   name="infillPercentage"
                                   render={({ field }) => (
                                     <FormItem>
-                                      <FormLabel>Infill Density</FormLabel>
+                                      <FormLabel>{`[${language}] Infill Density`}</FormLabel>
                                       <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
                                         <FormControl>
                                           <SelectTrigger>
-                                            <SelectValue placeholder="Select infill density" />
+                                            <SelectValue placeholder={`[${language}] Select infill density`} />
                                           </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -784,16 +812,16 @@ ${settingsForm.getValues('modelDescription')}
                             <CardFooter className="flex flex-col items-start gap-4">
                                 <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
                                     {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
-                                    Estimate Cost
+                                    {`[${language}] Estimate Cost`}
                                 </Button>
                                 {costEstimate && (
                                 <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
-                                    <h3 className="font-bold text-lg">Estimated Cost: {formatCurrency(costEstimate.totalCost)}</h3>
+                                    <h3 className="font-bold text-lg">{`[${language}] Estimated Cost`}: {formatCurrency(costEstimate.totalCost)}</h3>
                                     <Separator />
                                     <div className="space-y-2 text-sm">
-                                        <p className="flex justify-between"><span>Base Fee:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
-                                        <p className="flex justify-between"><span>Material Cost ({costEstimate.materialGrams.toFixed(2)}g):</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
-                                        <p className="flex justify-between"><span>Machine Time ({costEstimate.printTimeHours.toFixed(2)}h):</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Base Fee`}:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Material Cost`} ({costEstimate.materialGrams.toFixed(2)}g):</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Machine Time`} ({costEstimate.printTimeHours.toFixed(2)}h):</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
                                     </div>
                                     
                                 </div>
@@ -808,17 +836,17 @@ ${settingsForm.getValues('modelDescription')}
                     {modelData && costEstimate && (
                         <Card>
                             <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" /> AI Optimal Settings & Quote</CardTitle>
-                            <CardDescription>Get AI-powered suggestions and send the quote request.</CardDescription>
+                            <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" />{`[${language}] AI Optimal Settings & Quote`}</CardTitle>
+                            <CardDescription>{`[${language}] Get AI-powered suggestions and send the quote request.`}</CardDescription>
                             </CardHeader>
                             <Form {...settingsForm}>
                             <form onSubmit={settingsForm.handleSubmit(onSettingsSubmit)}>
                                 <CardContent className="space-y-4">
                                 <FormField control={settingsForm.control} name="modelDescription" render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Model Description</FormLabel>
+                                        <FormLabel>{`[${language}] Model Description`}</FormLabel>
                                         <FormControl>
-                                        <Textarea placeholder="e.g., A detailed miniature for tabletop gaming, needs high accuracy." {...field} />
+                                        <Textarea placeholder={`[${language}] e.g., A detailed miniature for tabletop gaming, needs high accuracy.`} {...field} />
                                         </FormControl>
                                         <FormMessage />
                                     </FormItem>
@@ -828,21 +856,21 @@ ${settingsForm.getValues('modelDescription')}
                                   <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
                                     <Button type="submit" variant="secondary" disabled={isProcessing}>
                                         {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
-                                        Suggest Settings
+                                        {`[${language}] Suggest Settings`}
                                     </Button>
                                     <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
                                         <Mail className="mr-2 h-4 w-4" />
-                                        Request Quote
+                                        {`[${language}] Request Quote`}
                                     </Button>
                                   </div>
                                 {settingsSuggestion && (
                                     <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm mt-4 sm:mt-0">
-                                        <h3 className="font-bold mb-2">Recommended Settings:</h3>
-                                        <p className="flex justify-between"><span>Layer Height:</span> <span>{settingsSuggestion.layerHeight} mm</span></p>
-                                        <p className="flex justify-between"><span>Infill Density:</span> <span>{settingsSuggestion.infillDensity}%</span></p>
-                                        <p className="flex justify-between"><span>Print Speed:</span> <span>{settingsSuggestion.printSpeed} mm/s</span></p>
-                                        <p className="flex justify-between"><span>Supports:</span> <span>{settingsSuggestion.supportMaterial ? 'Yes' : 'No'}</span></p>
-                                        {settingsSuggestion.otherRecommendations && <p><strong>Other:</strong> {settingsSuggestion.otherRecommendations}</p>}
+                                        <h3 className="font-bold mb-2">{`[${language}] Recommended Settings`}:</h3>
+                                        <p className="flex justify-between"><span>{`[${language}] Layer Height`}:</span> <span>{settingsSuggestion.layerHeight} mm</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Infill Density`}:</span> <span>{settingsSuggestion.infillDensity}%</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Print Speed`}:</span> <span>{settingsSuggestion.printSpeed} mm/s</span></p>
+                                        <p className="flex justify-between"><span>{`[${language}] Supports`}:</span> <span>{settingsSuggestion.supportMaterial ? `[${language}] Yes` : `[${language}] No`}</span></p>
+                                        {settingsSuggestion.otherRecommendations && <p><strong>{`[${language}] Other`}:</strong> {settingsSuggestion.otherRecommendations}</p>}
                                     </div>
                                 )}
                                 </CardFooter>
@@ -859,27 +887,27 @@ ${settingsForm.getValues('modelDescription')}
               <div className="lg:col-span-1 space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Anleitung: So erstellst du dein 3D-Modell</CardTitle>
+                    <CardTitle>{`[${language}] Anleitung: So erstellst du dein 3D-Modell`}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4 text-sm text-muted-foreground">
                     <div>
-                        <h3 className="font-semibold text-foreground">Vorbereitung</h3>
-                        <p>Nutze einen einfarbigen Hintergrund für dein Foto, um die besten Ergebnisse zu erzielen.</p>
+                        <h3 className="font-semibold text-foreground">{`[${language}] Vorbereitung`}</h3>
+                        <p>{`[${language}] Nutze einen einfarbigen Hintergrund für dein Foto, um die besten Ergebnisse zu erzielen.`}</p>
                     </div>
                     <div>
-                        <h3 className="font-semibold text-foreground">Schritt 1: Lade dein Frontbild hoch oder erstelle eine Collage.</h3>
-                         <p>Du kannst entweder für jeden Winkel ein Bild manuell hochladen (Modus: Einzel-Upload) oder eine von einer KI erstellte Collage verwenden (Modus: Collage-Upload).</p>
+                        <h3 className="font-semibold text-foreground">{`[${language}] Schritt 1: Lade dein Frontbild hoch oder erstelle eine Collage.`}</h3>
+                         <p>{`[${language}] Du kannst entweder für jeden Winkel ein Bild manuell hochladen (Modus: Einzel-Upload) oder eine von einer KI erstellte Collage verwenden (Modus: Collage-Upload).`}</p>
                     </div>
                     <div>
-                        <h3 className="font-semibold text-foreground">Schritt 2 (Optional): Der Weg zur perfekten Collage</h3>
-                        <p>Kopiere den folgenden Prompt und füge ihn in eine KI wie Gemini ein, um eine hochwertige Collage zu erstellen:</p>
+                        <h3 className="font-semibold text-foreground">{`[${language}] Schritt 2 (Optional): Der Weg zur perfekten Collage`}</h3>
+                        <p>{`[${language}] Kopiere den folgenden Prompt und füge ihn in eine KI wie Gemini ein, um eine hochwertige Collage zu erstellen:`}</p>
                         <code className="block w-full text-xs bg-secondary p-2 rounded-md my-2 text-foreground">
-                        Erstelle aus diesem Bild eine 3x3 Collage mit 9 Ansichten (Front, Back, Sides, Top, 45°). Achte auf identische Farben und Formen in jedem Rasterfeld.
+                        {`[${language}] Erstelle aus diesem Bild eine 3x3 Collage mit 9 Ansichten (Front, Back, Sides, Top, 45°). Achte auf identische Farben und Formen in jedem Rasterfeld.`}
                         </code>
                     </div>
                     <div>
-                        <h3 className="font-semibold text-foreground">Schritt 3: Generiere dein Modell</h3>
-                        <p>Lade deine Collage (oder deine Einzelbilder) hoch und klicke auf "Generate 3D Model".</p>
+                        <h3 className="font-semibold text-foreground">{`[${language}] Schritt 3: Generiere dein Modell`}</h3>
+                        <p>{`[${language}] Lade deine Collage (oder deine Einzelbilder) hoch und klicke auf "Generate 3D Model".`}</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -887,15 +915,15 @@ ${settingsForm.getValues('modelDescription')}
                 {studioState !== "idle" && (
                    <Card>
                      <CardHeader>
-                       <CardTitle>Generation Progress</CardTitle>
+                       <CardTitle>{`[${language}] Generation Progress`}</CardTitle>
                      </CardHeader>
                      <CardContent className="space-y-4">
                         <Progress value={studioProgress} />
                         <p className="text-center text-muted-foreground font-medium">
-                          {studioState === 'analyzing' && 'AI is analyzing the main image...'}
-                          {studioState === 'generating_views' && 'Generating multiple views...'}
-                          {studioState === 'generating_model' && 'Creating the 3D model...'}
-                          {studioState === 'complete' && 'Model generation complete!'}
+                          {studioState === 'analyzing' && `[${language}] AI is analyzing the main image...`}
+                          {studioState === 'generating_views' && `[${language}] Generating multiple views...`}
+                          {studioState === 'generating_model' && `[${language}] Creating the 3D model...`}
+                          {studioState === 'complete' && `[${language}] Model generation complete!`}
                         </p>
                      </CardContent>
                    </Card>
@@ -903,7 +931,7 @@ ${settingsForm.getValues('modelDescription')}
 
                 <Button onClick={handleGenerate3DModel} size="lg" className="w-full" disabled={(studioMode === 'single' && !Object.values(studioImages).some(Boolean)) || (studioMode === 'collage' && !studioCollage) || (studioState !== 'idle' && studioState !== 'complete')}>
                   { (studioState !== 'idle' && studioState !== 'complete') ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Cuboid className="mr-2 h-4 w-4" /> }
-                  Generate 3D Model
+                  {`[${language}] Generate 3D Model`}
                 </Button>
               </div>
 
@@ -912,14 +940,14 @@ ${settingsForm.getValues('modelDescription')}
                 {studioState !== 'complete' ? (
                   <Tabs defaultValue="single" onValueChange={(v) => setStudioMode(v as StudioMode)} className="w-full">
                     <TabsList className="grid w-full grid-cols-2">
-                       <TabsTrigger value="single"><ImageIcon className="mr-2"/>Einzel-Upload</TabsTrigger>
-                       <TabsTrigger value="collage"><Grid3x3 className="mr-2"/>Collage-Upload</TabsTrigger>
+                       <TabsTrigger value="single"><ImageIcon className="mr-2"/>{`[${language}] Einzel-Upload`}</TabsTrigger>
+                       <TabsTrigger value="collage"><Grid3x3 className="mr-2"/>{`[${language}] Collage-Upload`}</TabsTrigger>
                     </TabsList>
                     <TabsContent value="single" className="mt-4">
                        <Card>
                         <CardHeader>
-                          <CardTitle>Image Views (3x3 Grid)</CardTitle>
-                          <CardDescription>Upload an image for each of the 9 angles for the best results.</CardDescription>
+                          <CardTitle>{`[${language}] Image Views (3x3 Grid)`}</CardTitle>
+                          <CardDescription>{`[${language}] Upload an image for each of the 9 angles for the best results.`}</CardDescription>
                         </CardHeader>
                         <CardContent>
                           <div className="grid grid-cols-3 gap-2 md:gap-4">
@@ -947,8 +975,8 @@ ${settingsForm.getValues('modelDescription')}
                     <TabsContent value="collage" className="mt-4">
                       <Card>
                         <CardHeader>
-                          <CardTitle>Collage Upload</CardTitle>
-                          <CardDescription>Upload a single 3x3 grid image. The backend will slice it into 9 separate images.</CardDescription>
+                          <CardTitle>{`[${language}] Collage Upload`}</CardTitle>
+                          <CardDescription>{`[${language}] Upload a single 3x3 grid image. The backend will slice it into 9 separate images.`}</CardDescription>
                         </CardHeader>
                         <CardContent>
                           <div className="aspect-video w-full">
@@ -958,8 +986,8 @@ ${settingsForm.getValues('modelDescription')}
                               ) : (
                                 <>
                                   <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
-                                  <p className="mb-2 text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
-                                  <p className="text-xs text-muted-foreground">A single 3x3 image collage</p>
+                                  <p className="mb-2 text-muted-foreground"><span className="font-semibold">{`[${language}] Click to upload`}</span>{` [${language}] or drag and drop`}</p>
+                                  <p className="text-xs text-muted-foreground">{`[${language}] A single 3x3 image collage`}</p>
                                 </>
                               )}
                             </Label>
@@ -972,7 +1000,7 @@ ${settingsForm.getValues('modelDescription')}
                 ) : (
                   <Card className="h-[70vh]">
                      <CardHeader>
-                      <CardTitle>Generated 3D Model</CardTitle>
+                      <CardTitle>{`[${language}] Generated 3D Model`}</CardTitle>
                     </CardHeader>
                     <CardContent className="h-[calc(100%-4rem)]">
                        <GeneratedModelViewer />
@@ -987,4 +1015,3 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
-    

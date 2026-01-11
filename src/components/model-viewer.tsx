@@ -6,6 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+import { ThreeMFLoader } from "three/examples/jsm/loaders/3MFLoader.js";
 import { Move, Scale, Layers, Rotate3d, Trash2, Undo2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -308,7 +309,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     const scene = sceneRef.current;
     const camera = cameraRef.current;
 
-    // Determine which files are new
     const existingFileNames = new Set(objectsRef.current.map(obj => obj.name));
     const newFiles = files.filter(file => !existingFileNames.has(file.name));
 
@@ -320,14 +320,35 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     }
 
     setAppState("loading_model");
-    const promises = newFiles.map(file => new Promise<{geometry: THREE.BufferGeometry, file: File}>((resolve, reject) => {
+    const promises = newFiles.map(file => new Promise<{geometry?: THREE.BufferGeometry, object?: THREE.Group, file: File}>((resolve, reject) => {
       const fileURL = URL.createObjectURL(file);
-      const loader = file.name.toLowerCase().endsWith('.stl') ? new STLLoader() : new OBJLoader();
+      const fileExt = file.name.toLowerCase().split('.').pop();
+      let loader: STLLoader | OBJLoader | ThreeMFLoader;
+
+      switch(fileExt) {
+          case 'stl':
+              loader = new STLLoader();
+              break;
+          case 'obj':
+              loader = new OBJLoader();
+              break;
+          case '3mf':
+              loader = new ThreeMFLoader();
+              break;
+          default:
+              reject(`Unsupported file type: ${file.name}`);
+              return;
+      }
+      
       loader.load(fileURL, 
         (geometryOrObject) => {
           URL.revokeObjectURL(fileURL);
-          const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
-          resolve({geometry, file});
+          if (fileExt === '3mf') {
+             resolve({object: geometryOrObject as THREE.Group, file})
+          } else {
+            const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
+            resolve({geometry, file});
+          }
         }, 
         undefined, 
         (error) => {
@@ -340,13 +361,37 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
 
     Promise.all(promises).then(loadedData => {
       const newObjects: THREE.Mesh[] = [];
-      loadedData.forEach(({geometry, file}) => {
-        geometry.center(); 
+      loadedData.forEach(({geometry, object, file}) => {
         const material = new THREE.MeshStandardMaterial({ color: DEFAULT_COLOR, metalness: 0.1, roughness: 0.5 });
-        const mesh = new THREE.Mesh(geometry, material);
+        let mesh: THREE.Mesh;
+
+        if (object) { // From 3MFLoader
+            // 3MF files can contain multiple meshes, we'll traverse and combine them
+            const group = new THREE.Group();
+            object.traverse((child) => {
+                if ((child as THREE.Mesh).isMesh) {
+                    const childMesh = child as THREE.Mesh;
+                    childMesh.material = material;
+                    // We don't add to group, but use its geometry to create a single mesh
+                }
+            });
+            // For simplicity, let's just take the first mesh for now
+            const firstMesh = object.children.find(c => (c as THREE.Mesh).isMesh) as THREE.Mesh;
+            if (firstMesh) {
+              mesh = firstMesh;
+              mesh.geometry.center();
+            } else {
+              return;
+            }
+        } else if(geometry) { // From STL/OBJ
+          geometry.center(); 
+          mesh = new THREE.Mesh(geometry, material);
+        } else {
+          return;
+        }
+        
         mesh.name = file.name;
 
-        // Store initial transform
         initialTransformsRef.current.set(mesh.uuid, {
             position: mesh.position.clone(),
             quaternion: mesh.quaternion.clone(),
@@ -360,7 +405,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
         objectsRef.current.push(mesh);
       });
       
-      // Focus camera on the new objects if they are the first ones
       if (objectsRef.current.length === newObjects.length) {
         const boundingBox = new THREE.Box3();
         newObjects.forEach(obj => {
@@ -420,21 +464,17 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
   const handleDelete = () => {
     if (!selectedObject || !sceneRef.current) return;
 
-    // Remove from Three.js scene
     sceneRef.current.remove(selectedObject);
     if(controlsRef.current?.transform) {
       controlsRef.current.transform.detach();
     }
 
-    // Remove from our refs
     objectsRef.current = objectsRef.current.filter(obj => obj.uuid !== selectedObject.uuid);
     initialTransformsRef.current.delete(selectedObject.uuid);
 
-    // Update parent file list
     const updatedFiles = files.filter(f => f.name !== selectedObject.name);
     onFilesUpdate(updatedFiles);
 
-    // Clear selection
     setSelectedObject(null);
     notifyModelUpdate();
   }
