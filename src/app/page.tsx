@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3 } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
@@ -44,6 +44,19 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
 type PrintCheck = "ok" | "too_large" | "not_checked";
 type StudioState = "idle" | "analyzing" | "generating_views" | "generating_model" | "complete";
+type StudioMode = "single" | "collage";
+
+const ANGLES: {id: string; label: string}[] = [
+    {id: "left_45", label: "Left 45°"},
+    {id: "top", label: "Top"},
+    {id: "right_45", label: "Right 45°"},
+    {id: "left_90", label: "Left 90°"},
+    {id: "front", label: "Front"},
+    {id: "right_90", label: "Right 90°"},
+    {id: "left_135", label: "Left 135°"},
+    {id: "back", label: "Back"},
+    {id: "right_135", label: "Right 135°"},
+];
 
 const settingsSchema = z.object({
   modelDescription: z.string().min(10, "Please provide a more detailed description."),
@@ -73,7 +86,9 @@ export default function Home() {
   // 3D Studio State
   const [studioState, setStudioState] = React.useState<StudioState>("idle");
   const [studioProgress, setStudioProgress] = React.useState(0);
-  const [studioMainImage, setStudioMainImage] = React.useState<string | null>(null);
+  const [studioMode, setStudioMode] = React.useState<StudioMode>("single");
+  const [studioImages, setStudioImages] = React.useState<Record<string, string | null>>(Object.fromEntries(ANGLES.map(a => [a.id, null])));
+  const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
   
   const settingsForm = useForm<z.infer<typeof settingsSchema>>({
     resolver: zodResolver(settingsSchema),
@@ -109,7 +124,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm.setValue]);
+  }, [selectedMaterialType, costForm]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
@@ -133,7 +148,7 @@ export default function Home() {
     }
   };
 
-  const onModelUpdate = React.useCallback((geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
+ const onModelUpdate = React.useCallback((geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
     setAppState("processing_model");
     try {
       if (geometries.length === 0) {
@@ -148,7 +163,6 @@ export default function Home() {
       const mergedGeometry = new THREE.BufferGeometry();
       const positions = [];
       
-      // Find the material type from the cost form if possible, otherwise default to the printer's first material
       const materialTypeName = costForm.getValues("materialTypeName");
       const currentMaterial = MATERIALS.find(m => m.name === materialTypeName) || selectedPrinter.materials[0];
       
@@ -158,7 +172,6 @@ export default function Home() {
           
           if (!object) continue;
 
-          // Apply world matrix to get the transformed geometry for calculation
           const transformedGeometry = geometry.clone().applyMatrix4(object.matrixWorld);
           
           const volume = calculateVolume(transformedGeometry);
@@ -172,7 +185,6 @@ export default function Home() {
               materialGrams: volume * currentMaterial.density,
           });
 
-          // For merged bounding box, we need transformed vertices
           const posAttr = transformedGeometry.getAttribute('position');
           for(let j=0; j<posAttr.count; j++) {
             const vec = new THREE.Vector3().fromBufferAttribute(posAttr, j);
@@ -341,20 +353,33 @@ ${settingsForm.getValues('modelDescription')}
     });
   };
 
-  const handleStudioImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleStudioImageUpload = (e: React.ChangeEvent<HTMLInputElement>, angle: string) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       const reader = new FileReader();
       reader.onload = (loadEvent) => {
-        setStudioMainImage(loadEvent.target?.result as string);
+        setStudioImages(prev => ({...prev, [angle]: loadEvent.target?.result as string}));
       };
       reader.readAsDataURL(file);
     }
   };
 
+  const handleCollageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+      reader.onload = (loadEvent) => {
+        setStudioCollage(loadEvent.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+
   const handleGenerate3DModel = () => {
-    if (!studioMainImage) {
-      toast({ title: "Please upload an image first.", variant: "destructive" });
+    const hasData = studioMode === 'single' ? Object.values(studioImages).some(img => img !== null) : !!studioCollage;
+    if (!hasData) {
+      toast({ title: "Please upload at least one image first.", variant: "destructive" });
       return;
     }
     setStudioState("analyzing");
@@ -759,24 +784,28 @@ ${settingsForm.getValues('modelDescription')}
               <div className="lg:col-span-1 space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>How to create your 3D Model</CardTitle>
+                    <CardTitle>Anleitung: So erstellst du dein 3D-Modell</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4 text-sm text-muted-foreground">
                     <div>
-                      <h3 className="font-semibold text-foreground">Preparation</h3>
-                      <p>Place your object on a neutral, single-color background (e.g., a white sheet of paper). Ensure bright, even lighting without harsh shadows.</p>
+                      <h3 className="font-semibold text-foreground">Vorbereitung</h3>
+                      <p>Platziere dein Objekt auf einem neutralen, einfarbigen Untergrund (z.B. ein weißes Blatt Papier). Sorge für helles, gleichmäßiges Licht ohne harte Schatten.</p>
                     </div>
                      <div>
-                      <h3 className="font-semibold text-foreground">Step 1: Upload Front View</h3>
-                      <p>Upload a clear photo of your object from directly in front.</p>
+                      <h3 className="font-semibold text-foreground">Option A: Einzel-Upload</h3>
+                      <p>Lade für jeden der 9 markierten Winkel ein separates Foto hoch. Dies gibt dir die maximale Kontrolle über das Ergebnis.</p>
+                    </div>
+                    <div>
+                      <h3 className="font-semibold text-foreground">Option B: Collage-Upload (mit KI)</h3>
+                       <ol className="list-decimal list-inside space-y-1 mt-2">
+                        <li>Gehe zu einer KI wie Gemini und lade dein Front-Foto hoch.</li>
+                        <li>Nutze folgenden Prompt: "Analysiere dieses Objekt und erstelle eine 3x3 Collage (Grid). Das Raster soll 9 Bilder enthalten: Front, Right-Front (45°), Right-Side (90°), Right-Back (135°), Back, Left-Back, Left-Side, Left-Front und Top. Achte auf absolute Konsistenz in Farbe und Form."</li>
+                        <li>Lade die generierte Collage herunter und lade sie hier im Reiter "Collage-Upload" hoch.</li>
+                       </ol>
                     </div>
                      <div>
-                      <h3 className="font-semibold text-foreground">Step 2: AI Generation</h3>
-                      <p>Our AI will analyze your photo and generate the remaining 8 views. You can speed this up by uploading your own photos for the marked angles.</p>
-                    </div>
-                     <div>
-                      <h3 className="font-semibold text-foreground">Step 3: Generate 3D Model</h3>
-                      <p>Once all images are ready, click "Generate 3D Model". The process takes 2-5 minutes depending on complexity.</p>
+                      <h3 className="font-semibold text-foreground">Letzter Schritt: 3D Modell generieren</h3>
+                      <p>Wenn alle Bilder bereit sind, drücke auf "3D Modell generieren". Die Berechnung dauert je nach Komplexität ca. 2 bis 5 Minuten.</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -798,7 +827,7 @@ ${settingsForm.getValues('modelDescription')}
                    </Card>
                 )}
 
-                <Button onClick={handleGenerate3DModel} size="lg" className="w-full" disabled={!studioMainImage || (studioState !== 'idle' && studioState !== 'complete')}>
+                <Button onClick={handleGenerate3DModel} size="lg" className="w-full" disabled={(studioMode === 'single' && !Object.values(studioImages).some(Boolean)) || (studioMode === 'collage' && !studioCollage) || (studioState !== 'idle' && studioState !== 'complete')}>
                   { (studioState !== 'idle' && studioState !== 'complete') ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Cuboid className="mr-2 h-4 w-4" /> }
                   Generate 3D Model
                 </Button>
@@ -807,36 +836,65 @@ ${settingsForm.getValues('modelDescription')}
               {/* Image Grid & 3D Viewer */}
               <div className="lg:col-span-2">
                 {studioState !== 'complete' ? (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle>Image Views (3x3 Grid)</CardTitle>
-                      <CardDescription>Upload a front-facing image to start. The AI will generate the rest, or you can upload them manually.</CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="grid grid-cols-3 gap-2 md:gap-4">
-                        {["left_45", "top", "right_45", "left_90", "front", "right_90", "left_135", "back", "right_135"].map((angle, index) => (
-                          <div key={angle} className="aspect-square bg-secondary rounded-lg flex flex-col items-center justify-center relative">
-                            {angle === 'front' && studioMainImage ? (
-                              <img src={studioMainImage} alt="Front view" className="object-cover w-full h-full rounded-lg" />
-                            ) : (
-                              <>
-                                <ImageIcon className="h-8 w-8 text-muted-foreground" />
-                                {angle === 'front' && !studioMainImage && (
-                                   <>
-                                      <Label htmlFor="studio-upload" className="absolute inset-0 cursor-pointer" />
-                                      <Input id="studio-upload" type="file" accept="image/*" className="hidden" onChange={handleStudioImageUpload} />
-                                   </>
+                  <Tabs defaultValue="single" onValueChange={(v) => setStudioMode(v as StudioMode)} className="w-full">
+                    <TabsList className="grid w-full grid-cols-2">
+                       <TabsTrigger value="single"><ImageIcon className="mr-2"/>Einzel-Upload</TabsTrigger>
+                       <TabsTrigger value="collage"><Grid3x3 className="mr-2"/>Collage-Upload</TabsTrigger>
+                    </TabsList>
+                    <TabsContent value="single" className="mt-4">
+                       <Card>
+                        <CardHeader>
+                          <CardTitle>Image Views (3x3 Grid)</CardTitle>
+                          <CardDescription>Upload an image for each of the 9 angles for the best results.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="grid grid-cols-3 gap-2 md:gap-4">
+                            {ANGLES.map(({id, label}) => (
+                              <div key={id} className="aspect-square bg-secondary rounded-lg flex flex-col items-center justify-center relative group">
+                                <Label htmlFor={`studio-upload-${id}`} className="absolute inset-0 cursor-pointer rounded-lg hover:bg-black/40 transition-colors flex items-center justify-center">
+                                  {!studioImages[id] && <UploadCloud className="h-8 w-8 text-muted-foreground group-hover:text-primary-foreground transition-colors" />}
+                                </Label>
+                                <Input id={`studio-upload-${id}`} type="file" accept="image/*" className="hidden" onChange={(e) => handleStudioImageUpload(e, id)} />
+                                
+                                {studioImages[id] ? (
+                                  <img src={studioImages[id] as string} alt={`${label} view`} className="object-cover w-full h-full rounded-lg" />
+                                ) : (
+                                  <ImageIcon className="h-10 w-10 text-muted-foreground/50" />
                                 )}
-                              </>
-                            )}
-                             <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
-                                {angle.replace('_', ' ').toLocaleUpperCase()}
-                             </div>
+                                 <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
+                                    {label}
+                                 </div>
+                              </div>
+                            ))}
                           </div>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+                    <TabsContent value="collage" className="mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Collage Upload</CardTitle>
+                          <CardDescription>Upload a single 3x3 grid image. The backend will slice it into 9 separate images.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                          <div className="aspect-video w-full">
+                             <Label htmlFor="collage-upload" className="w-full h-full border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center">
+                              {studioCollage ? (
+                                <img src={studioCollage} alt="Uploaded collage" className="object-contain w-full h-full rounded-lg" />
+                              ) : (
+                                <>
+                                  <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
+                                  <p className="mb-2 text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                                  <p className="text-xs text-muted-foreground">A single 3x3 image collage</p>
+                                </>
+                              )}
+                            </Label>
+                            <Input id="collage-upload" type="file" accept="image/*" className="hidden" onChange={handleCollageUpload} />
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+                  </Tabs>
                 ) : (
                   <Card className="h-[70vh]">
                      <CardHeader>
@@ -861,3 +919,5 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
+
+    
