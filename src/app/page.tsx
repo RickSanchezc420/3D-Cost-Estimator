@@ -31,6 +31,12 @@ import { Progress } from "@/components/ui/progress";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { translations, type Language, type TranslationKey } from "@/lib/i18n";
 import { Badge } from "@/components/ui/badge";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
@@ -90,14 +96,20 @@ export default function Home() {
   const [error, setError] = React.useState<string | null>(null);
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
-  const [language, setLanguage] = React.useState<Language>("LU");
+  const [language, setLanguage] = React.useState<Language>("DE");
 
   // 3D Studio State
   const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
   const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
   
   const t = React.useCallback((key: TranslationKey, ...args: (string | number)[]) => {
-    const translation = translations[key]?.[language] || key;
+    let translation = translations[key]?.[language] || key;
+
+    // Fallback to German if the translation for the current language is missing
+    if (!translations[key]?.[language]) {
+      translation = translations[key]?.['DE'] || key;
+    }
+
     if (args.length > 0) {
       return translation.replace(/{(\d)}/g, (match, index) => {
         return typeof args[index] !== 'undefined' ? String(args[index]) : match;
@@ -401,37 +413,40 @@ ${settingsForm.getValues('modelDescription')}
 
   const copyToClipboard = (text: string) => {
     navigator.clipboard.writeText(text).then(() => {
-      toast({title: "Prompt kopéiert!", description: "De Prompt gouf an den Tëschespäicher kopéiert."})
+      toast({
+        title: t('studio_copy_prompt_toast_title'), 
+        description: t('studio_copy_prompt_toast_desc')
+      })
     });
   };
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
-        <header className="flex items-center justify-between gap-4 p-4 sm:p-8 border-b">
-            <div className="flex items-center gap-4">
-                <Logo className="h-12 w-12 text-primary" />
-                <div>
-                  <h1 className="text-3xl font-headline font-bold text-primary-foreground/90">CheopsPrintCost</h1>
-                  <p className="text-muted-foreground">{t('app_subtitle')}</p>
-                </div>
-            </div>
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon">
-                        <Languages className="h-5 w-5"/>
-                        <span className="sr-only">{t('change_language')}</span>
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
-                        <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
-                            <Flag />
-                            <span>{label}</span>
-                        </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-            </DropdownMenu>
-        </header>
+      <header className="flex items-center justify-between gap-4 p-4 sm:p-8 border-b">
+          <div className="flex items-center gap-4">
+              <Logo className="h-12 w-12 text-primary" />
+              <div>
+                <h1 className="text-3xl font-headline font-bold text-primary-foreground/90">CheopsPrintCost</h1>
+                <p className="text-muted-foreground">{t('app_subtitle')}</p>
+              </div>
+          </div>
+          <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="icon">
+                      <Languages className="h-5 w-5"/>
+                      <span className="sr-only">{t('change_language')}</span>
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                  {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
+                      <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
+                          <Flag />
+                          <span>{label}</span>
+                      </DropdownMenuItem>
+                  ))}
+              </DropdownMenuContent>
+          </DropdownMenu>
+      </header>
 
       <main className="flex flex-col gap-8 p-4 sm:p-8 max-w-screen-2xl mx-auto">
         {appState === 'dragging' && (
@@ -725,7 +740,7 @@ ${settingsForm.getValues('modelDescription')}
                             </CardContent>
                             <CardFooter className="flex flex-col items-start gap-4">
                                 <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
-                                    {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
+                                    <Euro className="mr-2 h-4 w-4" />
                                     {t('estimate_cost_button')}
                                 </Button>
                                 {costEstimate && (
@@ -802,13 +817,13 @@ ${settingsForm.getValues('modelDescription')}
                 <Card className="bg-gradient-to-br from-primary/10 to-transparent">
                    <CardHeader>
                     <CardTitle className="flex items-center justify-between">
-                      Funktion 1: Automatesch Generatioun
+                      {t('studio_feature1_title')}
                       <Badge variant="outline" className="text-primary border-primary">
                         <Star className="mr-1 h-3 w-3" />
-                        Premium
+                        {t('studio_badge_premium')}
                       </Badge>
                     </CardTitle>
-                    <CardDescription>Lued ee Bild erop, an de Rescht gëtt automatesch fir Iech generéiert.</CardDescription>
+                    <CardDescription>{t('studio_feature1_desc')}</CardDescription>
                   </CardHeader>
                   <CardContent>
                       <Label htmlFor="front-image-upload" className="w-full h-48 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center relative">
@@ -817,7 +832,7 @@ ${settingsForm.getValues('modelDescription')}
                         ) : (
                           <>
                             <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
-                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">Klickt fir d'Front-Vue eropzelueden</span></p>
+                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">{t('studio_upload_front_view')}</span></p>
                           </>
                         )}
                       </Label>
@@ -826,15 +841,15 @@ ${settingsForm.getValues('modelDescription')}
                   <CardFooter>
                     <Button disabled className="w-full">
                       <Cuboid className="mr-2 h-4 w-4" />
-                      Generéier 3x3 Gitter (Premium Feature)
+                      {t('studio_generate_grid_button')}
                     </Button>
                   </CardFooter>
                 </Card>
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>Funktion 2: Manuell Anleitung (Gratis)</CardTitle>
-                    <CardDescription>Benotzt dës Uleedung fir Äert 3x3 Gitter mat engem externen Tool wéi Gemini ze erstellen, an et dann op Meshy.ai eropzelueden.</CardDescription>
+                    <CardTitle>{t('studio_feature2_title')}</CardTitle>
+                    <CardDescription>{t('studio_feature2_desc')}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                      <Label htmlFor="collage-upload" className="w-full h-48 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center">
@@ -843,14 +858,14 @@ ${settingsForm.getValues('modelDescription')}
                         ) : (
                           <>
                             <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
-                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">Klickt fir d'Collage eropzelueden</span></p>
-                            <p className="text-xs text-muted-foreground">Lued hei d'3x3 Collage erop, déi Dir mat Gemini erstallt hutt.</p>
+                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">{t('studio_upload_collage_cta')}</span></p>
+                            <p className="text-xs text-muted-foreground">{t('studio_upload_collage_desc')}</p>
                           </>
                         )}
                       </Label>
                       <Input id="collage-upload" type="file" accept="image/*" className="hidden" onChange={handleCollageUpload} />
                       <Button asChild variant="outline" className="w-full">
-                        <a href="https://meshy.ai" target="_blank" rel="noopener noreferrer">Géi op Meshy.ai an lued d'Collage erop</a>
+                        <a href="https://meshy.ai" target="_blank" rel="noopener noreferrer">{t('studio_goto_meshy')}</a>
                       </Button>
                   </CardContent>
                 </Card>
@@ -859,36 +874,58 @@ ${settingsForm.getValues('modelDescription')}
               <div className="space-y-6">
                 <Card>
                   <CardHeader>
-                    <CardTitle>Idiotensécher Schrëtt-fir-Schrëtt-Uleedung</CardTitle>
+                    <CardTitle>{t('studio_tutorial_title')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-6 text-sm text-muted-foreground">
-                    <p>Mir notzen <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gemini</a> als Äert "KI-Fotostudio", fir aus engem eenzege Foto eng perfekt Virlag fir Äert 3D-Modell ze maachen.</p>
+                    <p>
+                        {t('studio_tutorial_intro', 'Gemini').split('<1>').map((part, index) => 
+                          index === 1 ? <a key={index} href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gemini</a> : part
+                        )}
+                    </p>
                     
                     <div>
-                        <h3 className="font-semibold text-foreground mb-2">Teil 1: D' "DNA-Rezept" (JSON) erstellen</h3>
+                        <h3 className="font-semibold text-foreground mb-2">{t('studio_tutorial_part1_title')}</h3>
                         <ol className="list-decimal list-inside space-y-2">
-                          <li>Öffnet Gemini an Ärem Browser.</li>
-                          <li>Lued Äert Foto erop (am beschten d'Front-Vue).</li>
-                          <li>Kopéiert exakt dësen Text (Prompt) an d'Noriichtefeld:
-                             <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard("Analysiere dieses Bild ganz genau. Erstelle mir daraus ein JSON-Rezept für eine 3D-Rekonstruktion. Ich brauche Beschreibungen für 9 Ansichten: Vorne, Rechts-45°, Rechts-90°, Rechts-135°, Hinten, Links-135°, Links-90°, Links-45° und Oben. Achte darauf, dass Farben, Details und Material in allen Beschreibungen exakt gleich bleiben. Gib NUR das JSON-Format aus, keinen anderen Text.")}>
-                              <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{"Analysiere dieses Bild ganz genau. Erstelle mir daraus ein JSON-Rezept für eine 3D-Rekonstruktion. Ich brauche Beschreibungen für 9 Ansichten: Vorne, Rechts-45°, Rechts-90°, Rechts-135°, Hinten, Links-135°, Links-90°, Links-45° und Oben. Achte darauf, dass Farben, Details und Material in allen Beschreibungen exakt gleich bleiben. Gib NUR das JSON-Format aus, keinen anderen Text."}</pre>
-                            </Button>
+                          <li>{t('studio_tutorial_part1_step1')}</li>
+                          <li>{t('studio_tutorial_part1_step2')}</li>
+                          <li>{t('studio_tutorial_part1_step3')}
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard(t('studio_tutorial_part1_prompt'))}>
+                                    <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{t('studio_tutorial_part1_prompt')}</pre>
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                  <p>Copy Prompt</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
                           </li>
-                          <li>Schéckt of. Gemini gëtt Iech e Code-Block zréck. Kopéiert dëse ganzen Block.</li>
+                          <li>{t('studio_tutorial_part1_step4')}</li>
                         </ol>
                     </div>
 
                     <div>
-                        <h3 className="font-semibold text-foreground mb-2">Teil 2: D' 3x3 Collage erstellen</h3>
+                        <h3 className="font-semibold text-foreground mb-2">{t('studio_tutorial_part2_title')}</h3>
                          <ol className="list-decimal list-inside space-y-2">
-                          <li>Bleift am selwechte Chat mat Gemini.</li>
-                          <li>Kopéiert dësen zweeten Prompt an d'Noriichtefeld:
-                            <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard("Nutze jetzt das oben erstellte JSON-Rezept als strikte Vorgabe. Erstelle mir mir daraus EIN EINZIGES Bild, das eine 3x3 Collage (ein Gitter) zeigt. In diesem Gitter müssen alle 9 Ansichten des Objekts zu sehen sein: Obere Reihe: Vorne, Rechts-45°, Rechts-90° Mittlere Reihe: Rechts-135°, Hinten, Links-135° Untere Reihe: Links-90°, Links-45°, Oben WICHTIG: Das Objekt muss in jedem der 9 Bilder absolut gleich aussehen (gleiche Farbe, gleiche Form). Erstelle das Bild jetzt.")}>
-                               <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{"Nutze jetzt das oben erstellte JSON-Rezept als strikte Vorgabe. Erstelle mir daraus EIN EINZIGES Bild, das eine 3x3 Collage (ein Gitter) zeigt. In diesem Gitter müssen alle 9 Ansichten des Objekts zu sehen sein: Obere Reihe: Vorne, Rechts-45°, Rechts-90° Mittlere Reihe: Rechts-135°, Hinten, Links-135° Untere Reihe: Links-90°, Links-45°, Oben WICHTIG: Das Objekt muss in jedem der 9 Bilder absolut gleich aussehen (gleiche Farbe, gleiche Form). Erstelle das Bild jetzt."}</pre>
-                            </Button>
+                          <li>{t('studio_tutorial_part2_step1')}</li>
+                          <li>{t('studio_tutorial_part2_step2')}
+                            <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard(t('studio_tutorial_part2_prompt'))}>
+                                      <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{t('studio_tutorial_part2_prompt')}</pre>
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Copy Prompt</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
                           </li>
-                           <li>Waart. Gemini generéiert elo d'Bild.</li>
-                           <li>Lued d'fäerdeg Collage hei an der App am Feld "Funktion 2" erop.</li>
+                           <li>{t('studio_tutorial_part2_step3')}</li>
+                           <li>{t('studio_tutorial_part2_step4')}</li>
                         </ol>
                     </div>
                   </CardContent>
