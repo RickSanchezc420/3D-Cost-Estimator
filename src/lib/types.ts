@@ -1,3 +1,9 @@
+export type Material = {
+  name: string;
+  costPerGram: number; // in EUR
+  density: number; // in g/cm³
+};
+
 export type Printer = {
   name: string;
   buildVolume: {
@@ -6,9 +12,8 @@ export type Printer = {
     height: number;
   };
   costBaseFee: number;
-  costPerGramPLA: number;
   machineTimeCostPerHour: number;
-  densityPLA: number;
+  materials: Material[];
 };
 
 export type ModelInfo = {
@@ -24,7 +29,7 @@ export type ModelInfo = {
 
 export type ModelData = {
   totalVolumeCm3: number;
-  totalMaterialGrams: number;
+  totalMaterialGrams: number; // This will be based on a default material (e.g., PLA+) for display
   modelInfos: ModelInfo[];
   dimensions: {
     width: number;

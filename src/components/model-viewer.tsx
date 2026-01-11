@@ -23,6 +23,7 @@ interface ModelViewerProps {
   onModelError: (error: string) => void;
   setAppState: (state: "idle" | "loading_model" | "processing_model" | "ready" | "error") => void;
   printer: Printer;
+  objectsRef: React.MutableRefObject<THREE.Mesh[]>;
 }
 
 type InitialTransform = {
@@ -34,7 +35,7 @@ type InitialTransform = {
 const DEFAULT_COLOR = new THREE.Color(0x0ea5e9); // sky-500
 const SELECTED_COLOR = new THREE.Color(0x22c55e); // green-500
 
-export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, onModelUpdate, onModelError, setAppState, printer }) => {
+export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, onModelUpdate, onModelError, setAppState, printer, objectsRef }) => {
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [transformMode, setTransformMode] = React.useState<"translate" | "scale">("translate");
   
@@ -42,7 +43,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
   const cameraRef = React.useRef<THREE.PerspectiveCamera>();
   const rendererRef = React.useRef<THREE.WebGLRenderer>();
   const controlsRef = React.useRef<{ orbit: OrbitControls, transform: TransformControls | null }>();
-  const objectsRef = React.useRef<THREE.Mesh[]>([]);
   const initialTransformsRef = React.useRef<Map<string, InitialTransform>>(new Map());
   const raycasterRef = React.useRef<THREE.Raycaster>();
 
@@ -56,7 +56,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     } else {
       onModelUpdate([], []);
     }
-  }, [onModelUpdate]);
+  }, [onModelUpdate, objectsRef]);
   
   const placeOnBed = React.useCallback((object: THREE.Mesh) => {
     object.updateMatrixWorld(true);
@@ -164,7 +164,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     window.addEventListener('resize', handleResize);
 
     const onPointerDown = (event: PointerEvent) => {
-        if (!rendererRef.current || !cameraRef.current || !raycasterRef.current || !controlsRef.current ) return;
+        if (!rendererRef.current || !cameraRef.current || !raycasterRef.current || !controlsRef.current || !objectsRef.current ) return;
         
         // Prevent selection when transform controls are being used
         if (controlsRef.current.transform && controlsRef.current.transform.dragging) return;
@@ -232,11 +232,10 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
           });
           
           transformControls.addEventListener('objectChange', () => {
-            if (transformControls.dragging) return; // Prevent updates while dragging
-            if (transformMode === 'scale') {
+            if (transformControls.mode === 'scale') {
                 const scale = selectedObject.scale.x;
                 setScaleValue(Math.round(scale * 100));
-            } else {
+            } else if (transformControls.mode === 'rotate') {
                 const euler = new THREE.Euler().setFromQuaternion(selectedObject.quaternion, 'XYZ');
                 setRotationValues({
                     x: THREE.MathUtils.radToDeg(euler.x),
@@ -264,6 +263,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
       
       return () => {
         if(controls.transform) {
+            controls.transform.removeEventListener('dragging-changed', () => {});
+            controls.transform.removeEventListener('objectChange', () => {});
             controls.transform.dispose();
         }
       }
@@ -388,7 +389,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
       onModelError(err);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, printer.name]);
+  }, [files]);
 
   const handleScaleChange = (value: number[]) => {
       const newScale = value[0];
@@ -403,7 +404,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
   const handleRotationChange = (axis: 'x' | 'y' | 'z', value: number) => {
     if (!selectedObject) return;
 
-    const newRotationValues = { ...rotationValues, [axis]: value % 360 };
+    const newRotationValues = { ...rotationValues, [axis]: value };
     setRotationValues(newRotationValues);
 
     const euler = new THREE.Euler(
@@ -446,7 +447,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
         selectedObject.quaternion.copy(initialTransform.quaternion);
         selectedObject.scale.copy(initialTransform.scale);
         
-        alignToBed(selectedObject); // This also calls notifyModelUpdate via placeOnBed
+        alignToBed(selectedObject);
     }
   }
 
@@ -461,7 +462,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
             id={`rot-${axis}-input`}
             type="number"
             className="h-8 w-20"
-            value={value.toFixed(0)}
+            value={Math.round(value)}
             onChange={(e) => handleRotationChange(axis, parseFloat(e.target.value) || 0)}
             min={0}
             max={360}

@@ -11,12 +11,18 @@ type CostEstimateInput = {
     printerName: string;
     infillPercentage: number;
     layerHeight: number;
+    materialName: string;
 };
 
 export async function estimateCostAction(input: CostEstimateInput): Promise<CostEstimate> {
     const printer = PRINTERS.find(p => p.name === input.printerName);
     if (!printer) {
         throw new Error(`Printer ${input.printerName} not found.`);
+    }
+
+    const material = printer.materials.find(m => m.name === input.materialName);
+    if (!material) {
+        throw new Error(`Material ${input.materialName} not found for this printer.`);
     }
 
     const { estimatedPrintTimeHours: basePrintTime } = await estimatePrintTime({
@@ -26,8 +32,8 @@ export async function estimateCostAction(input: CostEstimateInput): Promise<Cost
     
     // Adjust material for infill
     const infillMultiplier = 1 + (input.infillPercentage / 100) * (INFILL_DENSITY_MULTIPLIER[input.modelComplexity] || 1);
-    const materialGrams = input.volumeCm3 * printer.densityPLA * infillMultiplier;
-    const materialCost = materialGrams * printer.costPerGramPLA;
+    const materialGrams = input.volumeCm3 * material.density * infillMultiplier;
+    const materialCost = materialGrams * material.costPerGram;
 
     // Adjust time for layer height and complexity (for supports)
     const layerHeightMultiplier = LAYER_HEIGHT_TIME_MULTIPLIER[input.layerHeight] || 1;

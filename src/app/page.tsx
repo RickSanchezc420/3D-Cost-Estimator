@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { PRINTERS, LAYER_HEIGHTS } from "@/lib/constants";
+import { PRINTERS, LAYER_HEIGHTS, MATERIALS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
@@ -31,8 +31,6 @@ type PrintCheck = "ok" | "too_large" | "not_checked";
 
 const settingsSchema = z.object({
   modelDescription: z.string().min(10, "Please provide a more detailed description."),
-  printingMaterial: z.string(),
-  printerType: z.string(),
   desiredPrintTime: z.string(),
   desiredMaterialUsage: z.string(),
 });
@@ -40,7 +38,8 @@ const settingsSchema = z.object({
 const costSchema = z.object({
   modelComplexity: z.string().min(1, "Please select model complexity."),
   layerHeight: z.coerce.number().min(0.01, "Please select a layer height."),
-  infillPercentage: z.coerce.number().min(10, "Please select infill percentage.")
+  infillPercentage: z.coerce.number().min(10, "Please select infill percentage."),
+  materialName: z.string().min(1, "Please select a material."),
 });
 
 export default function Home() {
@@ -58,8 +57,6 @@ export default function Home() {
     resolver: zodResolver(settingsSchema),
     defaultValues: {
       modelDescription: "",
-      printingMaterial: "PLA+",
-      printerType: "FDM",
       desiredPrintTime: "normal",
       desiredMaterialUsage: "balanced",
     },
@@ -70,7 +67,8 @@ export default function Home() {
     defaultValues: {
       modelComplexity: "moderate",
       layerHeight: 0.16,
-      infillPercentage: 20
+      infillPercentage: 20,
+      materialName: "PLA+",
     },
   });
 
@@ -109,6 +107,7 @@ export default function Home() {
 
       const mergedGeometry = new THREE.BufferGeometry();
       const positions = [];
+      const defaultMaterial = selectedPrinter.materials[0];
       
       for (let i = 0; i < geometries.length; i++) {
           const geometry = geometries[i];
@@ -127,7 +126,7 @@ export default function Home() {
               name: object.name || `Model ${i + 1}`,
               volume,
               dimensions,
-              materialGrams: volume * selectedPrinter.densityPLA,
+              materialGrams: volume * defaultMaterial.density,
           });
 
           // For merged bounding box, we need transformed vertices
@@ -144,7 +143,7 @@ export default function Home() {
       }
 
       const dimensions = getModelDimensions(mergedGeometry);
-      const totalMaterialGrams = totalVolumeCm3 * selectedPrinter.densityPLA;
+      const totalMaterialGrams = totalVolumeCm3 * defaultMaterial.density;
       
       const { width, height, depth } = selectedPrinter.buildVolume;
       const isTooLarge = dimensions.width > width || dimensions.height > height || dimensions.depth > depth;
@@ -215,6 +214,7 @@ export default function Home() {
         printerName: selectedPrinter.name,
         infillPercentage: values.infillPercentage,
         layerHeight: values.layerHeight,
+        materialName: values.materialName,
       });
       setCostEstimate(result);
     } catch (e) {
@@ -231,7 +231,8 @@ export default function Home() {
     try {
       const result = await suggestSettingsAction({
           ...values,
-          printerType: selectedPrinter.name
+          printerType: selectedPrinter.name,
+          printingMaterial: costForm.getValues("materialName"),
       });
       setSettingsSuggestion(result);
     } catch (e) {
@@ -259,8 +260,9 @@ Hello,
 I would like to request a quote for the following 3D print job:
 
 ---
-Printer:
+Printer & Material:
 - ${selectedPrinter.name}
+- Material: ${costForm.getValues("materialName")}
 
 ---
 Models (${files.length}):
@@ -297,6 +299,19 @@ ${settingsForm.getValues('modelDescription')}
 
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
+  // When selected printer changes, we need to update model data based on new default material
+  React.useEffect(() => {
+    if(modelData) {
+        onModelUpdate(
+            objectsRef.current.map(o => o.geometry), 
+            objectsRef.current
+        );
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPrinter]);
+  
+  const objectsRef = React.useRef<THREE.Mesh[]>([]);
+
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
         <header className="flex items-center gap-4 p-4 sm:p-8 border-b">
@@ -326,6 +341,7 @@ ${settingsForm.getValues('modelDescription')}
         <div className="h-[60vh] w-full">
            <ModelViewer 
               files={files} 
+              objectsRef={objectsRef}
               onFilesUpdate={setFiles}
               onModelUpdate={onModelUpdate} 
               onModelError={(e) => { setError(e); setAppState("error"); }} 
@@ -438,7 +454,7 @@ ${settingsForm.getValues('modelDescription')}
                             <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
                               <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/> Volume:</div>
                               <div>{info.volume.toFixed(2)} cm³</div>
-                              <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material:</div>
+                              <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material (shell):</div>
                               <div>{info.materialGrams.toFixed(2)} g</div>
                             </div>
                           </div>
@@ -513,6 +529,30 @@ ${settingsForm.getValues('modelDescription')}
                                 </FormItem>
                               )}
                             />
+                             <FormField
+                              control={costForm.control}
+                              name="materialName"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Printing Material</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                    <FormControl>
+                                      <SelectTrigger>
+                                        <SelectValue placeholder="Select a material" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {selectedPrinter.materials.map(m => (
+                                        <SelectItem key={m.name} value={m.name}>
+                                          {m.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
                             <FormField
                               control={costForm.control}
                               name="infillPercentage"
@@ -537,6 +577,7 @@ ${settingsForm.getValues('modelDescription')}
                                 </FormItem>
                               )}
                             />
+                           
                         </CardContent>
                         <CardFooter className="flex flex-col items-start gap-4">
                             <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>

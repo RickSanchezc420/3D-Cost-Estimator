@@ -1,21 +1,25 @@
-import type { Printer } from './types';
+import type { Printer, Material } from './types';
+
+export const MATERIALS: Material[] = [
+    { name: "PLA+", costPerGram: 0.03, density: 1.24 },
+    { name: "PETG", costPerGram: 0.035, density: 1.27 },
+    { name: "ABS", costPerGram: 0.032, density: 1.04 },
+];
 
 export const PRINTERS: Printer[] = [
   {
     name: "Elegoo Neptune 3 Pro",
     buildVolume: { width: 225, depth: 225, height: 280 },
-    costBaseFee: 5.00, // in EUR
-    costPerGramPLA: 0.03, // in EUR
+    costBaseFee: 12.90, // in EUR
     machineTimeCostPerHour: 1.00, // in EUR
-    densityPLA: 1.25, // in g/cm³
+    materials: MATERIALS,
   },
   {
     name: "Elegoo Neptune 3 Max",
     buildVolume: { width: 420, depth: 420, height: 500 },
-    costBaseFee: 10.00, // Higher base fee for larger printer
-    costPerGramPLA: 0.035, // Slightly higher material cost
+    costBaseFee: 12.90, // in EUR
     machineTimeCostPerHour: 1.50, // Higher machine time cost
-    densityPLA: 1.25, // in g/cm³
+    materials: MATERIALS,
   },
 ];
 
