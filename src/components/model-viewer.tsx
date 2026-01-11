@@ -29,6 +29,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
   const [scaleValue, setScaleValue] = React.useState(100);
+  const [isCtrlPressed, setIsCtrlPressed] = React.useState(false);
 
   // Effect for initialization and cleanup
   React.useEffect(() => {
@@ -112,9 +113,24 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Control') {
+        setIsCtrlPressed(true);
+      }
+    };
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Control') {
+        setIsCtrlPressed(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+
     // Cleanup
     return () => {
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       controlsRef.current.transforms.forEach(tc => {
         tc.dispose();
@@ -128,6 +144,17 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       orbitControls.dispose();
     };
   }, []);
+
+  React.useEffect(() => {
+    const orbit = controlsRef.current.orbit;
+    if (orbit) {
+      if (selectedObjectIndex !== null) {
+        orbit.enabled = isCtrlPressed;
+      } else {
+        orbit.enabled = true;
+      }
+    }
+  }, [selectedObjectIndex, isCtrlPressed]);
 
   // Effect for updating build plate and camera based on printer
   React.useEffect(() => {
@@ -244,7 +271,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         onModelError(err);
       });
     }
-  }, [files, printer]);
+  }, [files, printer, onModelError, onModelLoad, setAppState]);
 
   // Effect for managing transform controls visibility and mode
   React.useEffect(() => {
@@ -258,8 +285,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             tc.setMode(transformMode);
             (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
         } else {
-            tc.visible = false;
-             (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
+             if(mesh) (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
         }
     });
   }, [selectedObjectIndex, transformMode]);
