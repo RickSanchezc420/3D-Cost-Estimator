@@ -106,10 +106,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
 
     if (bestFaceNormal) {
       const targetNormal = new THREE.Vector3(0, 1, 0); 
-      const quaternion = new THREE.Quaternion().setFromUnitVectors(bestFaceNormal, targetNormal);
-      
-      object.quaternion.multiply(quaternion);
-
+      const quat = new THREE.Quaternion().setFromUnitVectors(bestFaceNormal, targetNormal);
+      object.quaternion.premultiply(quat);
       placeOnBed(object);
     }
   }, [placeOnBed]);
@@ -166,9 +164,10 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     window.addEventListener('resize', handleResize);
 
     const onPointerDown = (event: PointerEvent) => {
-        if (!rendererRef.current || !cameraRef.current || !raycasterRef.current || !controlsRef.current?.transform) return;
+        if (!rendererRef.current || !cameraRef.current || !raycasterRef.current || !controlsRef.current ) return;
         
-        if (controlsRef.current.transform.dragging) return;
+        // Prevent selection when transform controls are being used
+        if (controlsRef.current.transform && controlsRef.current.transform.dragging) return;
 
         const rect = rendererRef.current.domElement.getBoundingClientRect();
         const mouse = new THREE.Vector2();
@@ -185,11 +184,11 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
              setSelectedObject(null);
         }
     };
-    rendererRef.current.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
     
     return () => {
       window.removeEventListener('resize', handleResize);
-      rendererRef.current?.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       controlsRef.current?.transform?.dispose();
       orbitControls.dispose();
       cancelAnimationFrame(animationFrameId);
@@ -312,6 +311,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     const newFiles = files.filter(file => !existingFileNames.has(file.name));
 
     if (newFiles.length === 0) {
+        if (objectsRef.current.length === 0 && files.length === 0) {
+            onModelUpdate([], []);
+        }
         return;
     }
 
@@ -443,8 +445,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
         selectedObject.quaternion.copy(initialTransform.quaternion);
         selectedObject.scale.copy(initialTransform.scale);
         
-        alignToBed(selectedObject);
-        placeOnBed(selectedObject); // This also calls notifyModelUpdate
+        alignToBed(selectedObject); // This also calls notifyModelUpdate via placeOnBed
     }
   }
 
@@ -570,3 +571,5 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     </Card>
   );
 };
+
+    
