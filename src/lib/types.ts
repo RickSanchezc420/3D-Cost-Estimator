@@ -5,16 +5,27 @@ export type Printer = {
     depth: number;
     height: number;
   };
+  costBaseFee: number;
+  costPerGramPLA: number;
+  machineTimeCostPerHour: number;
+  densityPLA: number;
 };
 
+export type ModelInfo = {
+    name: string;
+    volume: number;
+    dimensions: {
+        width: number;
+        depth: number;
+        height: number;
+    };
+    materialGrams: number;
+}
+
 export type ModelData = {
-  volumeCm3: number;
-  dimensions: {
-    width: number;
-    depth: number;
-    height: number;
-  };
-  compatiblePrinters: Printer[];
+  totalVolumeCm3: number;
+  totalMaterialGrams: number;
+  modelInfos: ModelInfo[];
 };
 
 export type CostEstimate = {

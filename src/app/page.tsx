@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File, Scaling, Languages, HardHat, Timer, Euro, Wrench, CheckCircle, Info, Calculator, Download, AlertCircle } from "lucide-react";
+import { Loader2, UploadCloud, File, Scaling, Languages, HardHat, Timer, Euro, Wrench, CheckCircle, Info, Calculator, Download, AlertCircle, Mail } from "lucide-react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 import * as THREE from "three";
@@ -13,15 +13,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { COST_BASE_FEE, COST_PER_GRAM_PLA, DENSITY_PLA, PRINTERS } from "@/lib/constants";
+import { COST_BASE_FEE, PRINTERS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
-import type { CostEstimate, ModelData, SettingsSuggestion } from "@/lib/types";
+import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -43,10 +44,11 @@ const costSchema = z.object({
 
 export default function Home() {
   const [appState, setAppState] = React.useState<AppState>("idle");
-  const [file, setFile] = React.useState<File | null>(null);
+  const [files, setFiles] = React.useState<File[]>([]);
   const [modelData, setModelData] = React.useState<ModelData | null>(null);
   const [costEstimate, setCostEstimate] = React.useState<CostEstimate | null>(null);
   const [settingsSuggestion, setSettingsSuggestion] = React.useState<SettingsSuggestion | null>(null);
+  const [selectedPrinter, setSelectedPrinter] = React.useState<Printer>(PRINTERS[0]);
   const [error, setError] = React.useState<string | null>(null);
   const { toast } = useToast();
   
@@ -68,42 +70,56 @@ export default function Home() {
     },
   });
 
-  const handleFileChange = (newFile: File | null) => {
-    if (newFile) {
-      if (!newFile.name.toLowerCase().endsWith(".stl") && !newFile.name.toLowerCase().endsWith(".obj")) {
-        setError("Invalid file type. Please upload an STL or OBJ file.");
-        setAppState("error");
-        return;
+  const handleFileChange = (newFiles: FileList | null) => {
+    if (newFiles && newFiles.length > 0) {
+      const validFiles = Array.from(newFiles).filter(file => 
+        file.name.toLowerCase().endsWith(".stl") || file.name.toLowerCase().endsWith(".obj")
+      );
+      
+      if (validFiles.length !== newFiles.length) {
+          setError("Invalid file type detected. Please upload only STL or OBJ files.");
+          setAppState("error");
+      } else {
+          setFiles(prevFiles => [...prevFiles, ...validFiles]);
+          setAppState("loading_model");
+          setModelData(null);
+          setCostEstimate(null);
+          setSettingsSuggestion(null);
+          setError(null);
       }
-      setFile(newFile);
-      setAppState("loading_model");
-      setModelData(null);
-      setCostEstimate(null);
-      setSettingsSuggestion(null);
-      setError(null);
     }
   };
 
-  const onModelLoad = (geometry: THREE.BufferGeometry) => {
+  const onModelLoad = (geometries: THREE.BufferGeometry[]) => {
     setAppState("processing_model");
     try {
-      const volumeCm3 = calculateVolume(geometry);
-      const dimensions = getModelDimensions(geometry);
-      const compatiblePrinters = PRINTERS.filter(p => 
-        p.buildVolume.width >= dimensions.width &&
-        p.buildVolume.depth >= dimensions.depth &&
-        p.buildVolume.height >= dimensions.height
-      );
-      
-      setModelData({
-        volumeCm3,
-        dimensions,
-        compatiblePrinters,
+      let totalVolumeCm3 = 0;
+      let totalMaterialGrams = 0;
+
+      const modelInfos = geometries.map((geometry, index) => {
+        const volume = calculateVolume(geometry);
+        const dimensions = getModelDimensions(geometry);
+        const materialGrams = volume * selectedPrinter.densityPLA;
+        totalVolumeCm3 += volume;
+        totalMaterialGrams += materialGrams;
+        return {
+          name: files[index]?.name || `Model ${index + 1}`,
+          volume,
+          dimensions,
+          materialGrams,
+        };
       });
+
+      setModelData({
+        totalVolumeCm3,
+        totalMaterialGrams,
+        modelInfos,
+      });
+
       setAppState("ready");
     } catch(e) {
       console.error(e);
-      setError("Could not process model geometry. The model might be corrupted or not watertight.");
+      setError("Could not process model geometry. One of the models might be corrupted or not watertight.");
       setAppState("error");
     }
   };
@@ -129,7 +145,7 @@ export default function Home() {
     handleDragEvents(e);
     setAppState("idle");
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      handleFileChange(e.dataTransfer.files[0]);
+      handleFileChange(e.dataTransfer.files);
       e.dataTransfer.clearData();
     }
   };
@@ -139,7 +155,11 @@ export default function Home() {
     setAppState("estimating_cost");
     setCostEstimate(null);
     try {
-      const result = await estimateCostAction({ volumeCm3: modelData.volumeCm3, modelComplexity: values.modelComplexity });
+      const result = await estimateCostAction({ 
+        volumeCm3: modelData.totalVolumeCm3, 
+        modelComplexity: values.modelComplexity,
+        printerName: selectedPrinter.name,
+      });
       setCostEstimate(result);
     } catch (e) {
       console.error(e);
@@ -153,7 +173,10 @@ export default function Home() {
     setAppState("suggesting_settings");
     setSettingsSuggestion(null);
     try {
-      const result = await suggestSettingsAction(values);
+      const result = await suggestSettingsAction({
+          ...values,
+          printerType: selectedPrinter.name
+      });
       setSettingsSuggestion(result);
     } catch (e) {
       console.error(e);
@@ -164,12 +187,55 @@ export default function Home() {
   };
   
   const handleRequestQuote = () => {
-    // In a real app, this would save to Firestore/backend.
+    if (!modelData || !costEstimate || !settingsSuggestion) {
+        toast({
+            title: "Information missing",
+            description: "Please estimate cost and suggest settings before requesting a quote.",
+            variant: "destructive",
+        });
+        return;
+    }
+
+    const subject = "3D Print Quote Request";
+    const body = `
+Hello,
+
+I would like to request a quote for the following 3D print job:
+
+---
+Printer:
+- ${selectedPrinter.name}
+
+---
+Models (${files.length}):
+${files.map(f => `- ${f.name}`).join('\n')}
+
+---
+Cost Estimation:
+- Total Cost: ${formatCurrency(costEstimate.totalCost)}
+- Base Fee: ${formatCurrency(costEstimate.baseFee)}
+- Material Cost: ${formatCurrency(costEstimate.materialCost)} (${costEstimate.materialGrams.toFixed(2)}g)
+- Machine Time: ${formatCurrency(costEstimate.machineTimeCost)} (${costEstimate.printTimeHours.toFixed(2)}h)
+
+---
+AI Recommended Settings:
+- Layer Height: ${settingsSuggestion.layerHeight} mm
+- Infill Density: ${settingsSuggestion.infillDensity}%
+- Print Speed: ${settingsSuggestion.printSpeed} mm/s
+- Supports: ${settingsSuggestion.supportMaterial ? 'Yes' : 'No'}
+- Other: ${settingsSuggestion.otherRecommendations || 'N/A'}
+
+---
+User-Provided Description:
+${settingsForm.getValues('modelDescription')}
+    `;
+
+    window.location.href = `mailto:info@cheops.lu?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+
     toast({
-      title: "Quote Request Sent",
-      description: "Thank you! We have received your quote request and will be in touch shortly.",
+      title: "Quote Request Prepared",
+      description: "Your email client has been opened with the quote details.",
       variant: "default",
-      className: "bg-green-600 border-green-600 text-white"
     });
   };
 
@@ -195,47 +261,73 @@ export default function Home() {
           >
             <div className="text-center text-white bg-primary/90 p-12 rounded-lg shadow-2xl border-2 border-dashed border-primary-foreground">
               <UploadCloud className="mx-auto h-16 w-16 mb-4" />
-              <h2 className="text-2xl font-bold">Drop your 3D model here</h2>
+              <h2 className="text-2xl font-bold">Drop your 3D model(s) here</h2>
               <p className="text-lg">Supports .STL and .OBJ files</p>
             </div>
           </div>
         )}
         
         <div className="h-[60vh] w-full">
-           <ModelViewer file={file} onModelLoad={onModelLoad} onModelError={(e) => { setError(e); setAppState("error"); }} setAppState={setAppState}/>
+           <ModelViewer 
+              files={files} 
+              onModelLoad={onModelLoad} 
+              onModelError={(e) => { setError(e); setAppState("error"); }} 
+              setAppState={setAppState}
+              printer={selectedPrinter}
+            />
         </div>
         
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <div className="flex flex-col gap-8">
-                {/* File Upload */}
+                {/* File Upload & Printer Selection */}
                 <Card>
                     <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <UploadCloud className="text-primary" />
-                        Upload Model
+                        Upload & Configure
                     </CardTitle>
-                    <CardDescription>Upload your .STL or .OBJ file to begin.</CardDescription>
+                    <CardDescription>Upload your .STL or .OBJ file(s) and select your printer.</CardDescription>
                     </CardHeader>
-                    <CardContent>
-                    <Input id="file-upload" type="file" accept=".stl,.obj" className="hidden" 
-                            onChange={(e) => handleFileChange(e.target.files ? e.target.files[0] : null)} disabled={isProcessing} />
-                    <label htmlFor="file-upload" 
-                            className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
-                                        isProcessing ? "cursor-not-allowed opacity-50" : "")}>
-                        <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                        {file ? (
-                            <>
-                            <File className="w-8 h-8 mb-3 text-primary"/>
-                            <p className="mb-2 text-sm text-foreground"><span className="font-semibold">{file.name}</span></p>
-                            </>
-                        ) : (
-                            <>
-                            <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
-                            <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
-                            </>
-                        )}
-                        </div>
-                    </label>
+                    <CardContent className="space-y-4">
+                      <div>
+                        <Label htmlFor="printer-select">Printer</Label>
+                        <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
+                          <SelectTrigger id="printer-select">
+                            <SelectValue placeholder="Select a printer" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PRINTERS.map(printer => (
+                              <SelectItem key={printer.name} value={printer.name}>
+                                {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="file-upload">Model Files</Label>
+                        <Input id="file-upload" type="file" accept=".stl,.obj" className="hidden" multiple
+                                onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
+                        <label htmlFor="file-upload" 
+                                className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
+                                            isProcessing ? "cursor-not-allowed opacity-50" : "")}>
+                            <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                            {files.length > 0 ? (
+                                <>
+                                <File className="w-8 h-8 mb-3 text-primary"/>
+                                <p className="mb-2 text-sm text-foreground"><span className="font-semibold">{files.length} file(s) selected</span></p>
+                                <p className="text-xs text-muted-foreground">Click to add more or drag and drop</p>
+                                </>
+                            ) : (
+                                <>
+                                <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
+                                <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
+                                </>
+                            )}
+                            </div>
+                        </label>
+                      </div>
                     </CardContent>
                 </Card>
                 
@@ -256,15 +348,27 @@ export default function Home() {
                         Model Information
                         </CardTitle>
                     </CardHeader>
-                    <CardContent className="grid grid-cols-2 gap-4 text-sm">
-                        <div className="flex items-center gap-2"><Scaling className="h-4 w-4 text-muted-foreground"/> Volume:</div>
-                        <div>{modelData.volumeCm3.toFixed(2)} cm³</div>
-                        <div className="flex items-center gap-2"><HardHat className="h-4 w-4 text-muted-foreground"/> Material Needed:</div>
-                        <div>{(modelData.volumeCm3 * DENSITY_PLA).toFixed(2)} g</div>
-                        <div className="flex items-center gap-2"><Languages className="h-4 w-4 text-muted-foreground"/> Dimensions:</div>
-                        <div>{`${modelData.dimensions.width.toFixed(1)} x ${modelData.dimensions.depth.toFixed(1)} x ${modelData.dimensions.height.toFixed(1)} mm`}</div>
-                        <div className="flex items-center gap-2"><CheckCircle className="h-4 w-4 text-muted-foreground"/> Compatible Printers:</div>
-                        <div>{modelData.compatiblePrinters.length > 0 ? modelData.compatiblePrinters.map(p => p.name).join(', ') : 'None'}</div>
+                    <CardContent className="grid grid-cols-1 gap-4 text-sm">
+                        {modelData.modelInfos.map((info, index) => (
+                          <div key={index} className="p-2 rounded-md bg-secondary/20">
+                            <p className="font-semibold truncate">{info.name}</p>
+                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
+                              <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/> Volume:</div>
+                              <div>{info.volume.toFixed(2)} cm³</div>
+                              <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material:</div>
+                              <div>{info.materialGrams.toFixed(2)} g</div>
+                              <div className="flex items-center gap-2"><Languages className="h-4 w-4"/> Dimensions:</div>
+                              <div>{`${info.dimensions.width.toFixed(1)}x${info.dimensions.depth.toFixed(1)}x${info.dimensions.height.toFixed(1)} mm`}</div>
+                            </div>
+                          </div>
+                        ))}
+                         <Separator />
+                         <div className="font-bold grid grid-cols-2 gap-4">
+                            <div>Total Volume:</div>
+                            <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
+                            <div>Total Material Needed:</div>
+                            <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
+                        </div>
                     </CardContent>
                     </Card>
                 )}
@@ -278,9 +382,6 @@ export default function Home() {
                         <Calculator className="text-primary" />
                         Cost Estimator
                         </CardTitle>
-                        {modelData.compatiblePrinters.length === 0 && (
-                        <CardDescription className="text-destructive-foreground">Model is too large for our printers.</CardDescription>
-                        )}
                     </CardHeader>
                     <Form {...costForm}>
                         <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
@@ -291,10 +392,10 @@ export default function Home() {
                             render={({ field }) => (
                                 <FormItem>
                                 <FormLabel>Model Complexity</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={modelData.compatiblePrinters.length === 0}>
+                                <Select onValueChange={field.onChange} defaultValue={field.value}>
                                     <FormControl>
                                     <SelectTrigger>
-                                        <SelectValue placeholder="Select the complexity of your model" />
+                                        <SelectValue placeholder="Select the complexity of your model(s)" />
                                     </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
@@ -309,7 +410,7 @@ export default function Home() {
                             />
                         </CardContent>
                         <CardFooter className="flex flex-col items-start gap-4">
-                            <Button type="submit" disabled={isProcessing || modelData.compatiblePrinters.length === 0}>
+                            <Button type="submit" disabled={isProcessing}>
                                 {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
                                 Estimate Cost
                             </Button>
@@ -322,10 +423,7 @@ export default function Home() {
                                     <p className="flex justify-between"><span>Material Cost ({costEstimate.materialGrams.toFixed(2)}g):</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
                                     <p className="flex justify-between"><span>Machine Time ({costEstimate.printTimeHours.toFixed(2)}h):</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
                                 </div>
-                                <Separator />
-                                <Button onClick={handleRequestQuote} className="w-full" variant="default">
-                                        Request Quote
-                                </Button>
+                                
                             </div>
                             )}
                         </CardFooter>
@@ -334,12 +432,12 @@ export default function Home() {
                     </Card>
                 )}
 
-                {/* AI Settings Suggester */}
-                {modelData && (
+                {/* AI Settings Suggester & Quote Request */}
+                {modelData && costEstimate && (
                     <Card>
                         <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" /> AI Optimal Settings</CardTitle>
-                        <CardDescription>Get AI-powered suggestions for your print settings.</CardDescription>
+                        <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" /> AI Optimal Settings & Quote</CardTitle>
+                        <CardDescription>Get AI-powered suggestions and send the quote request.</CardDescription>
                         </CardHeader>
                         <Form {...settingsForm}>
                         <form onSubmit={settingsForm.handleSubmit(onSettingsSubmit)}>
@@ -355,10 +453,16 @@ export default function Home() {
                                 )} />
                             </CardContent>
                             <CardFooter className="flex flex-col items-start gap-4">
-                            <Button type="submit" variant="secondary" disabled={isProcessing}>
-                                {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
-                                Suggest Settings
-                            </Button>
+                              <div className="flex flex-wrap gap-2">
+                                <Button type="submit" variant="secondary" disabled={isProcessing}>
+                                    {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
+                                    Suggest Settings
+                                </Button>
+                                <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
+                                    <Mail className="mr-2 h-4 w-4" />
+                                    Request Quote
+                                </Button>
+                              </div>
                             {settingsSuggestion && (
                                 <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm">
                                     <h3 className="font-bold mb-2">Recommended Settings:</h3>

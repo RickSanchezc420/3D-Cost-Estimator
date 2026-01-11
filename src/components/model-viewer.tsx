@@ -1,40 +1,46 @@
 "use client";
 
 import * as React from "react";
-import *s THREE from "three";
+import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale } from "lucide-react";
+import { ZoomIn, Move, Rotate3d, Scale, Trash2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Button } from "./ui/button";
+import type { Printer } from "@/lib/types";
 
 interface ModelViewerProps {
-  file: File | null;
-  onModelLoad: (geometry: THREE.BufferGeometry) => void;
+  files: File[];
+  onModelLoad: (geometries: THREE.BufferGeometry[]) => void;
   onModelError: (error: string) => void;
   setAppState: (state: "idle" | "loading_model" | "processing_model" | "ready" | "error") => void;
+  printer: Printer;
 }
 
-export const ModelViewer: React.FC<ModelViewerProps> = ({ file, onModelLoad, onModelError, setAppState }) => {
+export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, onModelError, setAppState, printer }) => {
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [transformMode, setTransformMode] = React.useState<"translate" | "rotate" | "scale">("translate");
+  const sceneRef = React.useRef<THREE.Scene | null>(null);
+  const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>({ orbit: null!, transforms: [] });
+  const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
 
+  // Effect for initialization and cleanup
   React.useEffect(() => {
     if (!mountRef.current) return;
     
     const currentMount = mountRef.current;
-    let transformControls: TransformControls;
 
     // Scene setup
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x1f2937); // bg-gray-800
+    sceneRef.current = scene;
 
     // Camera
-    const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 1000);
-    camera.position.z = 100;
+    const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 2000);
+    camera.position.set(0, 150, 250);
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -45,76 +51,18 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ file, onModelLoad, onM
     // Controls
     const orbitControls = new OrbitControls(camera, renderer.domElement);
     orbitControls.enableDamping = true;
+    orbitControls.target.set(0, 0, 0);
+    controlsRef.current.orbit = orbitControls;
     
     // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
     scene.add(ambientLight);
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(50, 50, 50);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(100, 100, 100);
     scene.add(directionalLight);
-    const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.5);
-    directionalLight2.position.set(-50, -50, -50);
+    const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.8);
+    directionalLight2.position.set(-100, -100, -50);
     scene.add(directionalLight2);
-    
-    // Grid Helper
-    const gridHelper = new THREE.GridHelper(200, 20, 0x0ea5e9, 0x374151);
-    scene.add(gridHelper);
-
-    if (file) {
-      setAppState("loading_model");
-      // Loader
-      const fileURL = URL.createObjectURL(file);
-      const fileType = file.name.split('.').pop()?.toLowerCase();
-      const loader = fileType === 'stl' ? new STLLoader() : new OBJLoader();
-
-      loader.load(
-        fileURL,
-        (geometryOrObject) => {
-          const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : geometryOrObject.children[0].geometry;
-
-          const material = new THREE.MeshStandardMaterial({
-              color: 0x0ea5e9, // accent-blue-500
-              metalness: 0.1,
-              roughness: 0.5,
-          });
-          const mesh = new THREE.Mesh(geometry, material);
-
-          // Center model
-          geometry.computeBoundingSphere();
-          const center = geometry.boundingSphere!.center;
-          const radius = geometry.boundingSphere!.radius;
-          mesh.position.sub(center);
-          
-          const scale = 50 / radius;
-          mesh.scale.set(scale, scale, scale);
-
-          scene.add(mesh);
-
-          // Transform Controls
-          transformControls = new TransformControls(camera, renderer.domElement);
-          transformControls.attach(mesh);
-          scene.add(transformControls);
-
-          transformControls.addEventListener('dragging-changed', function (event) {
-            orbitControls.enabled = !event.value;
-          });
-          
-          // Adjust camera to fit model
-          camera.position.set(0, 0, radius * 2.5 * scale);
-          orbitControls.target.copy(mesh.position);
-          orbitControls.update();
-          
-          onModelLoad(mesh.geometry);
-          URL.revokeObjectURL(fileURL);
-        },
-        undefined, // onProgress callback (can be implemented later)
-        (error) => {
-          console.error('An error happened during loading:', error);
-          onModelError("Failed to load the 3D model. The file might be corrupted.");
-          URL.revokeObjectURL(fileURL);
-        }
-      );
-    }
     
     // Animation loop
     const animate = () => {
@@ -132,57 +80,170 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ file, onModelLoad, onM
     };
     window.addEventListener('resize', handleResize);
 
-    const handleModeChange = (mode: "translate" | "rotate" | "scale") => {
-        if (transformControls) {
-            transformControls.setMode(mode);
-            setTransformMode(mode);
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+
+    const onPointerDown = (event: PointerEvent) => {
+        // We only care about selecting, not when using transform controls
+        if (controlsRef.current.transforms.some(tc => tc.dragging)) return;
+
+        mouse.x = (event.clientX / renderer.domElement.clientWidth) * 2 - 1;
+        mouse.y = - (event.clientY / renderer.domElement.clientHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+
+        const intersects = raycaster.intersectObjects(scene.children.filter(c => c.userData.isSelectable));
+
+        if (intersects.length > 0) {
+            const objectIndex = intersects[0].object.userData.index;
+            setSelectedObjectIndex(objectIndex);
+        } else {
+            setSelectedObjectIndex(null);
         }
-    }
-    
-    const translateBtn = document.getElementById('translate-btn');
-    const rotateBtn = document.getElementById('rotate-btn');
-    const scaleBtn = document.getElementById('scale-btn');
-
-    const translateClickHandler = () => handleModeChange('translate');
-    const rotateClickHandler = () => handleModeChange('rotate');
-    const scaleClickHandler = () => handleModeChange('scale');
-
-    translateBtn?.addEventListener('click', translateClickHandler);
-    rotateBtn?.addEventListener('click', rotateClickHandler);
-    scaleBtn?.addEventListener('click', scaleClickHandler);
-
+    };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
     // Cleanup
     return () => {
       window.removeEventListener('resize', handleResize);
-      translateBtn?.removeEventListener('click', translateClickHandler);
-      rotateBtn?.removeEventListener('click', rotateClickHandler);
-      scaleBtn?.removeEventListener('click', scaleClickHandler);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      controlsRef.current.transforms.forEach(tc => {
+        tc.dispose();
+        scene.remove(tc);
+      });
+      controlsRef.current.transforms = [];
       if (currentMount && renderer.domElement) {
         currentMount.removeChild(renderer.domElement);
       }
-      if (transformControls) {
-          transformControls.dispose();
-      }
       orbitControls.dispose();
     };
-  }, [file, onModelLoad, onModelError, setAppState]);
+  }, []);
 
+  // Effect for updating build plate and camera based on printer
   React.useEffect(() => {
-    // This effect is to set the initial mode for transform controls once the file is loaded
-    const tc = scene.children.find(c => c instanceof TransformControls) as TransformControls | undefined;
-    if (tc) {
-        tc.setMode(transformMode);
+    if (!sceneRef.current || !controlsRef.current.orbit) return;
+    const scene = sceneRef.current;
+
+    // Remove old build plate
+    const oldPlate = scene.getObjectByName("buildPlate");
+    if (oldPlate) scene.remove(oldPlate);
+    const oldGrid = scene.getObjectByName("gridHelper");
+    if (oldGrid) scene.remove(oldGrid);
+    
+    const { width, depth, height } = printer.buildVolume;
+
+    // Build plate
+    const plateGeometry = new THREE.BoxGeometry(width, 2, depth);
+    const plateMaterial = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 0.8 });
+    const buildPlate = new THREE.Mesh(plateGeometry, plateMaterial);
+    buildPlate.position.set(0, -1, 0);
+    buildPlate.name = "buildPlate";
+    scene.add(buildPlate);
+
+    const gridHelper = new THREE.GridHelper(Math.max(width, depth), Math.max(width, depth) / 10, 0x0ea5e9, 0x374151);
+    gridHelper.position.set(0, 0.1, 0);
+    gridHelper.name = "gridHelper";
+    scene.add(gridHelper);
+
+    // update camera
+    const maxDim = Math.max(width, depth);
+    controlsRef.current.orbit.object.position.set(width / 2, height / 2, maxDim);
+    controlsRef.current.orbit.target.set(0, 0, 0);
+
+  }, [printer]);
+
+  // Effect for loading models
+  React.useEffect(() => {
+    if (!sceneRef.current || !mountRef.current) return;
+    const scene = sceneRef.current;
+    const { orbit } = controlsRef.current;
+    
+    // Clear previous models and controls
+    controlsRef.current.transforms.forEach(tc => {
+        scene.remove(tc.object!);
+        scene.remove(tc);
+        tc.dispose();
+    });
+    controlsRef.current.transforms = [];
+    scene.children.filter(c => c.userData.isSelectable).forEach(c => scene.remove(c));
+
+
+    if (files.length > 0) {
+      setAppState("loading_model");
+      const loadedGeometries: THREE.BufferGeometry[] = [];
+      const promises = files.map(file => new Promise<THREE.BufferGeometry>((resolve, reject) => {
+        const fileURL = URL.createObjectURL(file);
+        const fileType = file.name.split('.').pop()?.toLowerCase();
+        const loader = fileType === 'stl' ? new STLLoader() : new OBJLoader();
+        
+        loader.load(fileURL, 
+          (geometryOrObject) => {
+            URL.revokeObjectURL(fileURL);
+            const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
+            resolve(geometry);
+          }, 
+          undefined, 
+          (error) => {
+            URL.revokeObjectURL(fileURL);
+            console.error('An error happened during loading:', error);
+            reject("Failed to load a 3D model. The file might be corrupted.");
+          }
+        );
+      }));
+
+      Promise.all(promises).then(geometries => {
+        const material = new THREE.MeshStandardMaterial({
+            color: 0x0ea5e9, // accent-blue-500
+            metalness: 0.1,
+            roughness: 0.5,
+        });
+        
+        geometries.forEach((geometry, index) => {
+          geometry.computeBoundingBox();
+          const mesh = new THREE.Mesh(geometry, material);
+          const box = new THREE.Box3().setFromObject(mesh);
+          const center = new THREE.Vector3();
+          box.getCenter(center);
+          mesh.position.sub(center); // Center geometry at origin
+
+          mesh.userData = { isSelectable: true, index };
+          scene.add(mesh);
+          
+          const transformControls = new TransformControls(orbit.object, mountRef.current!);
+          transformControls.attach(mesh);
+          transformControls.addEventListener('dragging-changed', (event) => {
+            orbit.enabled = !event.value;
+          });
+          transformControls.visible = false;
+          scene.add(transformControls);
+          controlsRef.current.transforms.push(transformControls);
+        });
+
+        onModelLoad(geometries);
+      }).catch(err => {
+        onModelError(err);
+      });
     }
-  }, [transformMode, file]);
+  }, [files, printer]);
+
+  // Effect for managing transform controls visibility and mode
+  React.useEffect(() => {
+    controlsRef.current.transforms.forEach((tc, index) => {
+      if (index === selectedObjectIndex) {
+        tc.visible = true;
+        tc.setMode(transformMode);
+      } else {
+        tc.visible = false;
+      }
+    });
+  }, [selectedObjectIndex, transformMode]);
 
   return (
     <Card className="h-full w-full flex flex-col">
         <CardContent className="p-0 flex-grow relative">
             <div ref={mountRef} className="h-full w-full rounded-lg overflow-hidden" />
             
-            {file && (
-              <div className="absolute top-2 left-2">
+            {files.length > 0 && (
+              <div className="absolute top-2 left-2 flex gap-2">
                 <ToggleGroup type="single" value={transformMode} onValueChange={(value: "translate" | "rotate" | "scale") => value && setTransformMode(value)} className="bg-background/50 backdrop-blur-sm rounded-md p-1">
                   <ToggleGroupItem id="translate-btn" value="translate" aria-label="Translate">
                     <Move className="h-4 w-4" />
@@ -197,11 +258,11 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ file, onModelLoad, onM
               </div>
             )}
 
-            {!file && (
+            {!files.length && (
                 <div className="absolute inset-0 flex items-center justify-center bg-card/80 backdrop-blur-sm pointer-events-none">
                     <div className="text-center text-muted-foreground">
                         <ZoomIn className="mx-auto h-12 w-12" />
-                        <p className="mt-2 font-semibold">Upload a model to see it here</p>
+                        <p className="mt-2 font-semibold">Upload model(s) to see them here</p>
                         <p className="text-sm">Use your mouse to rotate, pan, and zoom.</p>
                     </div>
                 </div>
