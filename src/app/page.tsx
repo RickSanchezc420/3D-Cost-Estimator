@@ -24,6 +24,7 @@ import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import * as THREE from "three";
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
@@ -39,6 +40,79 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
     </div>
   ),
 });
+
+const GeneratedModelViewer = () => {
+  const mountRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (!mountRef.current) return;
+
+    const currentMount = mountRef.current;
+
+    // Scene
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111827); // bg-gray-900
+
+    // Camera
+    const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 1000);
+    camera.position.z = 5;
+
+    // Renderer
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+    currentMount.appendChild(renderer.domElement);
+    
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    // Cube
+    const geometry = new THREE.BoxGeometry(2, 2, 2);
+    const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.2, roughness: 0.6 });
+    const cube = new THREE.Mesh(geometry, material);
+    cube.name = "placeholder_cube";
+    scene.add(cube);
+    
+    // Lights
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+    scene.add(ambientLight);
+    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+    directionalLight.position.set(5, 5, 5);
+    scene.add(directionalLight);
+
+    let animationFrameId: number;
+
+    // Animation
+    const animate = () => {
+      animationFrameId = requestAnimationFrame(animate);
+      cube.rotation.x += 0.005;
+      cube.rotation.y += 0.005;
+      controls.update();
+      renderer.render(scene, camera);
+    };
+
+    animate();
+    
+     const handleResize = () => {
+      if (!renderer || !camera || !currentMount) return;
+      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+    };
+    window.addEventListener('resize', handleResize);
+
+    // Cleanup
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      cancelAnimationFrame(animationFrameId);
+      currentMount.removeChild(renderer.domElement);
+      geometry.dispose();
+      material.dispose();
+    };
+  }, []);
+
+  return <div ref={mountRef} className="h-full w-full rounded-lg" />;
+};
 
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
@@ -124,7 +198,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm]);
+  }, [selectedMaterialType, costForm.setValue]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
@@ -899,14 +973,8 @@ ${settingsForm.getValues('modelDescription')}
                      <CardHeader>
                       <CardTitle>Generated 3D Model</CardTitle>
                     </CardHeader>
-                    <CardContent>
-                       <div className="h-full w-full bg-card rounded-lg flex items-center justify-center">
-                          <div className="text-center text-muted-foreground">
-                            <Cuboid className="mx-auto h-12 w-12 text-primary" />
-                            <p className="mt-2 font-semibold">3D Viewer Placeholder</p>
-                            <p className="text-sm">The generated model would be loaded here.</p>
-                          </div>
-                        </div>
+                    <CardContent className="h-[calc(100%-4rem)]">
+                       <GeneratedModelViewer />
                     </CardContent>
                   </Card>
                 )}
