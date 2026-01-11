@@ -1,7 +1,7 @@
 import type { Printer, MaterialType } from './types';
 
 // Based on https://gst3d.eu/collections/all
-export const MATERIALS: MaterialType[] = [
+export const STANDARD_MATERIALS: MaterialType[] = [
     { 
         name: "PLA+", 
         costPerGram: 0.021, 
@@ -35,6 +35,18 @@ export const MATERIALS: MaterialType[] = [
             { name: 'Transition Color (Random)', costMultiplier: 0.8, hex: 'linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet)' },
         ]
     },
+    { 
+        name: "High Speed PLA", 
+        costPerGram: 0.025, // Pricier
+        density: 1.24,
+        colors: [
+            { name: 'HS Black', hex: '#000000' }, { name: 'HS White', hex: '#FFFFFF' }, { name: 'HS Red', hex: '#FF0000' }, { name: 'HS Blue', hex: '#0000FF' },
+            { name: 'HS Green', hex: '#008000' }, { name: 'HS Yellow', hex: '#FFFF00' }
+        ]
+    }
+];
+
+export const ENTERPRISE_MATERIALS: MaterialType[] = [
     { 
         name: "PETG", 
         costPerGram: 0.0238, 
@@ -73,15 +85,6 @@ export const MATERIALS: MaterialType[] = [
             { name: 'White', hex: '#FFFFFF' }, { name: 'Transparent/Crystal', hex: '#FFFFFF' }
         ]
     },
-     { 
-        name: "High Speed PLA", 
-        costPerGram: 0.025, // Pricier
-        density: 1.24,
-        colors: [
-            { name: 'HS Black', hex: '#000000' }, { name: 'HS White', hex: '#FFFFFF' }, { name: 'HS Red', hex: '#FF0000' }, { name: 'HS Blue', hex: '#0000FF' },
-            { name: 'HS Green', hex: '#008000' }, { name: 'HS Yellow', hex: '#FFFF00' }
-        ]
-    }
 ];
 
 export const PRINTERS: Printer[] = [
@@ -90,14 +93,14 @@ export const PRINTERS: Printer[] = [
     buildVolume: { width: 225, depth: 225, height: 280 },
     costBaseFee: 12.90, // in EUR
     machineTimeCostPerHour: 1.00, // in EUR
-    materials: MATERIALS,
+    materials: [...STANDARD_MATERIALS, ...ENTERPRISE_MATERIALS],
   },
   {
     name: "Elegoo Neptune 3 Max",
     buildVolume: { width: 420, depth: 420, height: 500 },
     costBaseFee: 12.90, // in EUR
     machineTimeCostPerHour: 1.50, // Higher machine time cost
-    materials: MATERIALS,
+    materials: [...STANDARD_MATERIALS, ...ENTERPRISE_MATERIALS],
   },
 ];
 
@@ -129,3 +132,5 @@ export const LAYER_HEIGHT_TIME_MULTIPLIER: { [key: number]: number } = {
     0.24: 0.8,
     0.28: 0.7,
 };
+
+    

@@ -4,7 +4,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages, Star } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages, Star, Crown, Building } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
@@ -13,14 +13,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { PRINTERS, LAYER_HEIGHTS, MATERIALS } from "@/lib/constants";
+import { PRINTERS, LAYER_HEIGHTS, STANDARD_MATERIALS, ENTERPRISE_MATERIALS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
-import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
+import type { CostEstimate, ModelData, SettingsSuggestion, Printer, MaterialType } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -37,6 +37,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
@@ -53,6 +54,7 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
 type PrintCheck = "ok" | "too_large" | "not_checked";
+type SubscriptionTier = "Free" | "Basic" | "Enterprise";
 
 const FlagLU = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#EA2839" d="M0 0h3v1H0z"/><path fill="#fff" d="M0 1h3v1H0z"/><path fill="#00A1DE" d="M0 1h3v.4H0z"/></svg>;
 const FlagGB = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" className="w-5 h-auto mr-2"><clipPath id="a"><path d="M0 0v30h60V0z"/></clipPath><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" strokeWidth="6" clipPath="url(#a)"/><path d="M0 0l60 30m0-30L0 30" stroke="#C8102E" strokeWidth="4" clipPath="url(#a)"/><path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" strokeWidth="6"/></svg>;
@@ -97,10 +99,13 @@ export default function Home() {
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
   const [language, setLanguage] = React.useState<Language>("DE");
+  const [subscriptionTier, setSubscriptionTier] = React.useState<SubscriptionTier>("Free");
 
   // 3D Studio State
   const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
   const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
+  const [studioGenerationProgress, setStudioGenerationProgress] = React.useState(0);
+  const [studioGenerationStatus, setStudioGenerationStatus] = React.useState("");
   
   const t = React.useCallback((key: TranslationKey, ...args: (string | number)[]) => {
     let translation = translations[key]?.[language] || key;
@@ -139,14 +144,21 @@ export default function Home() {
     },
   });
   
+  const availableMaterials = React.useMemo(() => {
+    if (subscriptionTier === 'Enterprise') {
+      return [...STANDARD_MATERIALS, ...ENTERPRISE_MATERIALS];
+    }
+    return STANDARD_MATERIALS;
+  }, [subscriptionTier]);
+
   const selectedMaterialTypeName = useWatch({
     control: costForm.control,
     name: "materialTypeName",
   });
 
   const selectedMaterialType = React.useMemo(() => {
-    return MATERIALS.find(m => m.name === selectedMaterialTypeName);
-  }, [selectedMaterialTypeName]);
+    return availableMaterials.find(m => m.name === selectedMaterialTypeName);
+  }, [selectedMaterialTypeName, availableMaterials]);
   
   const onModelUpdate = React.useCallback((geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
     setAppState("processing_model");
@@ -164,7 +176,7 @@ export default function Home() {
       const positions = [];
       
       const materialTypeName = costForm.getValues("materialTypeName");
-      const currentMaterial = MATERIALS.find(m => m.name === materialTypeName) || selectedPrinter.materials[0];
+      const currentMaterial = availableMaterials.find(m => m.name === materialTypeName) || selectedPrinter.materials[0];
       
       for (let i = 0; i < geometries.length; i++) {
           const geometry = geometries[i];
@@ -217,7 +229,7 @@ export default function Home() {
       setError(t('error_process_geometry'));
       setAppState("error");
     }
-  }, [selectedPrinter, t, costForm]);
+  }, [selectedPrinter, t, costForm, availableMaterials]);
 
   React.useEffect(() => {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
@@ -228,6 +240,13 @@ export default function Home() {
       }
     }
   }, [selectedMaterialType, costForm]);
+  
+  React.useEffect(() => {
+    const isEnterpriseMaterialSelected = ENTERPRISE_MATERIALS.some(m => m.name === selectedMaterialTypeName);
+    if (subscriptionTier !== 'Enterprise' && isEnterpriseMaterialSelected) {
+      costForm.setValue('materialTypeName', STANDARD_MATERIALS[0].name);
+    }
+  }, [subscriptionTier, selectedMaterialTypeName, costForm]);
 
   const handleFileChange = (newFiles: FileList | null) => {
     if (newFiles && newFiles.length > 0) {
@@ -406,6 +425,30 @@ ${settingsForm.getValues('modelDescription')}
       reader.readAsDataURL(file);
     }
   };
+  
+  const handleAutoGenerateCollage = () => {
+    if (subscriptionTier === 'Free') {
+        toast({
+            title: "Premium Feature",
+            description: "Please upgrade to a Basic or Enterprise plan to use this feature.",
+            variant: "destructive"
+        })
+        return;
+    }
+    
+    // Simulate generation process
+    setStudioGenerationStatus(t('studio_progress_generating'));
+    setStudioGenerationProgress(0);
+    let progress = 0;
+    const interval = setInterval(() => {
+        progress += 10;
+        setStudioGenerationProgress(progress);
+        if (progress >= 100) {
+            clearInterval(interval);
+            setStudioGenerationStatus(t('studio_progress_done'));
+        }
+    }, 500);
+  };
 
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
@@ -422,7 +465,7 @@ ${settingsForm.getValues('modelDescription')}
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
-      <header className="flex items-center justify-between gap-4 p-4 sm:p-8 border-b">
+      <header className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-b">
           <div className="flex items-center gap-4">
               <Logo className="h-12 w-12 text-primary" />
               <div>
@@ -430,22 +473,35 @@ ${settingsForm.getValues('modelDescription')}
                 <p className="text-muted-foreground">{t('app_subtitle')}</p>
               </div>
           </div>
-          <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon">
-                      <Languages className="h-5 w-5"/>
-                      <span className="sr-only">{t('change_language')}</span>
-                  </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                  {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
-                      <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
-                          <Flag />
-                          <span>{label}</span>
-                      </DropdownMenuItem>
-                  ))}
-              </DropdownMenuContent>
-          </DropdownMenu>
+          <div className="flex items-center gap-2">
+            <ToggleGroup type="single" defaultValue={subscriptionTier} value={subscriptionTier} onValueChange={(value: SubscriptionTier) => value && setSubscriptionTier(value)} aria-label="Subscription Tier">
+              <ToggleGroupItem value="Free" aria-label="Free Tier">
+                <Star className="mr-2 h-4 w-4" /> Free
+              </ToggleGroupItem>
+              <ToggleGroupItem value="Basic" aria-label="Basic Tier">
+                <Crown className="mr-2 h-4 w-4" /> Basic
+              </ToggleGroupItem>
+              <ToggleGroupItem value="Enterprise" aria-label="Enterprise Tier">
+                <Building className="mr-2 h-4 w-4" /> Enterprise
+              </ToggleGroupItem>
+            </ToggleGroup>
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon">
+                        <Languages className="h-5 w-5"/>
+                        <span className="sr-only">{t('change_language')}</span>
+                    </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                    {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
+                        <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
+                            <Flag />
+                            <span>{label}</span>
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
       </header>
 
       <main className="flex flex-col gap-8 p-4 sm:p-8 max-w-screen-2xl mx-auto">
@@ -482,8 +538,8 @@ ${settingsForm.getValues('modelDescription')}
                 />
             </div>
             
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
-                <div className="flex flex-col gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
+                <div className="flex flex-col gap-8 lg:col-span-1">
                     {/* File Upload & Printer Selection */}
                     <Card>
                         <CardHeader>
@@ -509,9 +565,13 @@ ${settingsForm.getValues('modelDescription')}
                               </SelectContent>
                             </Select>
                           </div>
+                          
+                          <div className="flex items-center justify-between">
+                            <Label htmlFor="file-upload">{t('model_files_label')}</Label>
+                            {subscriptionTier === 'Enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">Multi-Model Upload</Badge>}
+                          </div>
 
                           <div>
-                            <Label htmlFor="file-upload">{t('model_files_label')}</Label>
                             <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple
                                     onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
                             <label htmlFor="file-upload" 
@@ -551,221 +611,250 @@ ${settingsForm.getValues('modelDescription')}
                         </Alert>
                     )}
 
-                    {/* Model Data */}
-                    {modelData && appState === 'ready' && (
-                        <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                            <Info className="text-primary" />
-                            {t('model_info_title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="grid grid-cols-1 gap-4 text-sm">
-                            {printCheck === 'too_large' && modelData.dimensions && (
-                                <Alert variant="destructive">
-                                    <XCircle className="h-4 w-4" />
-                                    <AlertTitle>{t('alert_model_too_large_title')}</AlertTitle>
-                                    <AlertDescription>
-                                        {t('alert_model_too_large_desc', modelData.dimensions.width.toFixed(1), modelData.dimensions.depth.toFixed(1), modelData.dimensions.height.toFixed(1), selectedPrinter.buildVolume.width, selectedPrinter.buildVolume.depth, selectedPrinter.buildVolume.height)}
-                                    </AlertDescription>
-                                </Alert>
-                            )}
-                            {printCheck === 'ok' && (
-                                <Alert>
-                                    <CheckCircle className="h-4 w-4" />
-                                    <AlertTitle>{t('alert_ready_to_print_title')}</AlertTitle>
-                                    <AlertDescription>
-                                        {t('alert_ready_to_print_desc')}
-                                    </AlertDescription>
-                                </Alert>
-                            )}
-
-                            {modelData.modelInfos.map((info, index) => (
-                              <div key={index} className="p-2 rounded-md bg-secondary/20">
-                                <p className="font-semibold truncate">{info.name}</p>
-                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
-                                  <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/>{t('volume_label')}:</div>
-                                  <div>{info.volume.toFixed(2)} cm³</div>
-                                  <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/>{t('material_shell_label')}:</div>
-                                  <div>{info.materialGrams.toFixed(2)} g</div>
-                                </div>
-                              </div>
-                            ))}
-                             <Separator />
-                             <div className="font-bold grid grid-cols-2 gap-4">
-                                <div>{t('total_volume_label')}:</div>
-                                <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
-                                <div>{t('total_material_shell_label')}:</div>
-                                <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
-                            </div>
-                        </CardContent>
-                        </Card>
-                    )}
                 </div>
-                <div className="flex flex-col gap-8">
-                     {/* Cost Estimator */}
-                    {modelData && appState !== 'loading_model' && appState !== 'processing_model' && (
-                        <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                            <Calculator className="text-primary" />
-                            {t('cost_estimator_title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <Form {...costForm}>
-                            <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
-                            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <FormField
-                                control={costForm.control}
-                                name="modelComplexity"
-                                render={({ field }) => (
-                                    <FormItem>
-                                    <FormLabel>{t('complexity_supports_label')}</FormLabel>
-                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                        <FormControl>
-                                        <SelectTrigger>
-                                            <SelectValue placeholder={t('select_complexity_placeholder')} />
-                                        </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                        <SelectItem value="simple">{t('complexity_simple')}</SelectItem>
-                                        <SelectItem value="moderate">{t('complexity_moderate')}</SelectItem>
-                                        <SelectItem value="complex">{t('complexity_complex')}</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                    <FormMessage />
-                                    </FormItem>
+                <div className="flex flex-col gap-8 lg:col-span-2">
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
+                        {/* Model Data */}
+                        {modelData && appState === 'ready' && (
+                            <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                <Info className="text-primary" />
+                                {t('model_info_title')}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="grid grid-cols-1 gap-4 text-sm">
+                                {printCheck === 'too_large' && modelData.dimensions && (
+                                    <Alert variant="destructive">
+                                        <XCircle className="h-4 w-4" />
+                                        <AlertTitle>{t('alert_model_too_large_title')}</AlertTitle>
+                                        <AlertDescription>
+                                            {t('alert_model_too_large_desc', modelData.dimensions.width.toFixed(1), modelData.dimensions.depth.toFixed(1), modelData.dimensions.height.toFixed(1), selectedPrinter.buildVolume.width, selectedPrinter.buildVolume.depth, selectedPrinter.buildVolume.height)}
+                                        </AlertDescription>
+                                    </Alert>
                                 )}
-                                />
-                                <FormField
-                                  control={costForm.control}
-                                  name="layerHeight"
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormLabel>{t('layer_height_quality_label')}</FormLabel>
-                                      <Select onValueChange={(val) => field.onChange(parseFloat(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                        <FormControl>
-                                          <SelectTrigger>
-                                            <SelectValue placeholder={t('select_quality_placeholder')} />
-                                          </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                          {LAYER_HEIGHTS.map(lh => (
-                                            <SelectItem key={lh.value} value={String(lh.value)}>
-                                              {lh.label}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                      <FormMessage />
-                                    </FormItem>
-                                  )}
-                                />
-                                 <FormField
-                                  control={costForm.control}
-                                  name="materialTypeName"
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormLabel>{t('printing_material_label')}</FormLabel>
-                                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                        <FormControl>
-                                          <SelectTrigger>
-                                            <SelectValue placeholder={t('select_material_placeholder')} />
-                                          </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                          {selectedPrinter.materials.map(m => (
-                                            <SelectItem key={m.name} value={m.name}>
-                                              {m.name}
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                      <FormMessage />
-                                    </FormItem>
-                                  )}
-                                />
-                                 <FormField
-                                  control={costForm.control}
-                                  name="materialColorName"
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormLabel>{t('color_type_label')}</FormLabel>
-                                      <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
-                                        <FormControl>
-                                          <SelectTrigger>
-                                            <SelectValue placeholder={t('select_color_type_placeholder')} />
-                                          </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                          {selectedMaterialType?.colors.map(c => (
-                                            <SelectItem key={c.name} value={c.name}>
-                                              <div className="flex items-center gap-2">
-                                                <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
-                                                {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
-                                              </div>
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                      <FormMessage />
-                                    </FormItem>
-                                  )}
-                                />
-                                <FormField
-                                  control={costForm.control}
-                                  name="infillPercentage"
-                                  render={({ field }) => (
-                                    <FormItem>
-                                      <FormLabel>{t('infill_density_label')}</FormLabel>
-                                      <Select onValueChange={(val) => field.onChange(parseInt(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                        <FormControl>
-                                          <SelectTrigger>
-                                            <SelectValue placeholder={t('select_infill_density_placeholder')} />
-                                          </SelectTrigger>
-                                        </FormControl>
-                                        <SelectContent>
-                                          {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
-                                            <SelectItem key={p} value={String(p)}>
-                                              {p}%
-                                            </SelectItem>
-                                          ))}
-                                        </SelectContent>
-                                      </Select>
-                                      <FormMessage />
-                                    </FormItem>
-                                  )}
-                                />
-                               
-                            </CardContent>
-                            <CardFooter className="flex flex-col items-start gap-4">
-                                <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
-                                    <Euro className="mr-2 h-4 w-4" />
-                                    {t('estimate_cost_button')}
-                                </Button>
-                                {costEstimate && (
-                                <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
-                                    <h3 className="font-bold text-lg">{t('estimated_cost_label')}: {formatCurrency(costEstimate.totalCost)}</h3>
-                                    <Separator />
-                                    <div className="space-y-2 text-sm">
-                                        <p className="flex justify-between"><span>{t('base_fee_label')}:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
-                                        <p className="flex justify-between"><span>{t('material_cost_label', costEstimate.materialGrams.toFixed(2))}:</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
-                                        <p className="flex justify-between"><span>{t('machine_time_label', costEstimate.printTimeHours.toFixed(2))}:</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
-                                    </div>
-                                    
+                                {printCheck === 'ok' && (
+                                    <Alert>
+                                        <CheckCircle className="h-4 w-4" />
+                                        <AlertTitle>{t('alert_ready_to_print_title')}</AlertTitle>
+                                        <AlertDescription>
+                                            {t('alert_ready_to_print_desc')}
+                                        </AlertDescription>
+                                    </Alert>
+                                )}
+                                <div className="flex items-center justify-between text-xs">
+                                  <span>{t('ai_analysis_label')}</span>
+                                  {subscriptionTier !== 'Free' ? 
+                                    <Badge variant="outline" className="border-purple-500 text-purple-500">
+                                      <Crown className="mr-1 h-3 w-3" />
+                                      {t('tier_basic')}
+                                    </Badge> :
+                                    <Badge variant="outline" className="border-gray-500 text-gray-500">{t('tier_free')}</Badge>
+                                  }
                                 </div>
-                                )}
-                            </CardFooter>
-                            </form>
-                        </Form>
-                        </Card>
-                    )}
 
-                    {/* AI Settings Suggester & Quote Request */}
+
+                                {modelData.modelInfos.map((info, index) => (
+                                  <div key={index} className="p-2 rounded-md bg-secondary/20">
+                                    <p className="font-semibold truncate">{info.name}</p>
+                                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
+                                      <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/>{t('volume_label')}:</div>
+                                      <div>{info.volume.toFixed(2)} cm³</div>
+                                      <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/>{t('material_shell_label')}:</div>
+                                      <div>{info.materialGrams.toFixed(2)} g</div>
+                                    </div>
+                                  </div>
+                                ))}
+                                 <Separator />
+                                 <div className="font-bold grid grid-cols-2 gap-4">
+                                    <div>{t('total_volume_label')}:</div>
+                                    <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
+                                    <div>{t('total_material_shell_label')}:</div>
+                                    <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
+                                </div>
+                            </CardContent>
+                            </Card>
+                        )}
+
+                        {/* Cost Estimator */}
+                        {modelData && appState !== 'loading_model' && appState !== 'processing_model' && (
+                            <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                <Calculator className="text-primary" />
+                                {t('cost_estimator_title')}
+                                </CardTitle>
+                            </CardHeader>
+                            <Form {...costForm}>
+                                <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
+                                <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <FormField
+                                    control={costForm.control}
+                                    name="modelComplexity"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                        <FormLabel>{t('complexity_supports_label')}</FormLabel>
+                                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                            <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder={t('select_complexity_placeholder')} />
+                                            </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                            <SelectItem value="simple">{t('complexity_simple')}</SelectItem>
+                                            <SelectItem value="moderate">{t('complexity_moderate')}</SelectItem>
+                                            <SelectItem value="complex">{t('complexity_complex')}</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <FormMessage />
+                                        </FormItem>
+                                    )}
+                                    />
+                                    <FormField
+                                      control={costForm.control}
+                                      name="layerHeight"
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormLabel>{t('layer_height_quality_label')}</FormLabel>
+                                          <Select onValueChange={(val) => field.onChange(parseFloat(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                            <FormControl>
+                                              <SelectTrigger>
+                                                <SelectValue placeholder={t('select_quality_placeholder')} />
+                                              </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                              {LAYER_HEIGHTS.map(lh => (
+                                                <SelectItem key={lh.value} value={String(lh.value)}>
+                                                  {lh.label}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <FormMessage />
+                                        </FormItem>
+                                      )}
+                                    />
+                                     <FormField
+                                      control={costForm.control}
+                                      name="materialTypeName"
+                                      render={({ field }) => (
+                                        <FormItem className="sm:col-span-2">
+                                          <FormLabel>{t('printing_material_label')}</FormLabel>
+                                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                            <FormControl>
+                                              <SelectTrigger>
+                                                <SelectValue placeholder={t('select_material_placeholder')} />
+                                              </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                <SelectGroup>
+                                                    <SelectLabel>{t('material_group_standard')}</SelectLabel>
+                                                    {STANDARD_MATERIALS.map(m => (
+                                                        <SelectItem key={m.name} value={m.name}>
+                                                        {m.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectGroup>
+                                                <SelectGroup>
+                                                    <SelectLabel>{t('material_group_enterprise')}</SelectLabel>
+                                                    {ENTERPRISE_MATERIALS.map(m => (
+                                                        <SelectItem key={m.name} value={m.name} disabled={subscriptionTier !== 'Enterprise'}>
+                                                            <div className="flex items-center justify-between w-full">
+                                                                <span>{m.name}</span>
+                                                                {subscriptionTier !== 'Enterprise' && <Badge variant="outline" className="ml-2 border-amber-500 text-amber-500">{t('tier_enterprise')}</Badge>}
+                                                            </div>
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectGroup>
+                                            </SelectContent>
+                                          </Select>
+                                          <FormMessage />
+                                        </FormItem>
+                                      )}
+                                    />
+                                     <FormField
+                                      control={costForm.control}
+                                      name="materialColorName"
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormLabel>{t('color_type_label')}</FormLabel>
+                                          <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
+                                            <FormControl>
+                                              <SelectTrigger>
+                                                <SelectValue placeholder={t('select_color_type_placeholder')} />
+                                              </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                              {selectedMaterialType?.colors.map(c => (
+                                                <SelectItem key={c.name} value={c.name}>
+                                                  <div className="flex items-center gap-2">
+                                                    <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
+                                                    {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
+                                                  </div>
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <FormMessage />
+                                        </FormItem>
+                                      )}
+                                    />
+                                    <FormField
+                                      control={costForm.control}
+                                      name="infillPercentage"
+                                      render={({ field }) => (
+                                        <FormItem>
+                                          <FormLabel>{t('infill_density_label')}</FormLabel>
+                                          <Select onValueChange={(val) => field.onChange(parseInt(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                            <FormControl>
+                                              <SelectTrigger>
+                                                <SelectValue placeholder={t('select_infill_density_placeholder')} />
+                                              </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                              {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
+                                                <SelectItem key={p} value={String(p)}>
+                                                  {p}%
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                          <FormMessage />
+                                        </FormItem>
+                                      )}
+                                    />
+                                   
+                                </CardContent>
+                                <CardFooter className="flex flex-col items-start gap-4">
+                                    <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
+                                        <Euro className="mr-2 h-4 w-4" />
+                                        {t('estimate_cost_button')}
+                                    </Button>
+                                    {costEstimate && (
+                                    <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
+                                        <h3 className="font-bold text-lg">{t('estimated_cost_label')}: {formatCurrency(costEstimate.totalCost)}</h3>
+                                        <Separator />
+                                        <div className="space-y-2 text-sm">
+                                            <p className="flex justify-between"><span>{t('base_fee_label')}:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
+                                            <p className="flex justify-between"><span>{t('material_cost_label', costEstimate.materialGrams.toFixed(2))}:</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
+                                            <p className="flex justify-between"><span>{t('machine_time_label', costEstimate.printTimeHours.toFixed(2))}:</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
+                                        </div>
+                                        
+                                    </div>
+                                    )}
+                                </CardFooter>
+                                </form>
+                            </Form>
+                            </Card>
+                        )}
+                    </div>
+                     {/* AI Settings Suggester & Quote Request */}
                     {modelData && costEstimate && (
                         <Card>
                             <CardHeader>
-                            <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" />{t('ai_settings_quote_title')}</CardTitle>
+                            <CardTitle className="flex items-center justify-between"><div className="flex items-center gap-2"><Wrench className="text-primary" />{t('ai_settings_quote_title')}</div>
+                              {subscriptionTier === 'Enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">PDF Quote</Badge>}
+                            </CardTitle>
                             <CardDescription>{t('ai_settings_quote_desc')}</CardDescription>
                             </CardHeader>
                             <Form {...settingsForm}>
@@ -814,13 +903,13 @@ ${settingsForm.getValues('modelDescription')}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
               
               <div className="space-y-6">
-                <Card className="bg-gradient-to-br from-primary/10 to-transparent">
+                <Card className={cn("bg-gradient-to-br from-primary/10 to-transparent", subscriptionTier === 'Free' && "opacity-60")}>
                    <CardHeader>
                     <CardTitle className="flex items-center justify-between">
                       {t('studio_feature1_title')}
-                      <Badge variant="outline" className="text-primary border-primary">
-                        <Star className="mr-1 h-3 w-3" />
-                        {t('studio_badge_premium')}
+                      <Badge variant="outline" className="text-purple-400 border-purple-400">
+                        <Crown className="mr-1 h-3 w-3" />
+                        {t('tier_basic')}
                       </Badge>
                     </CardTitle>
                     <CardDescription>{t('studio_feature1_desc')}</CardDescription>
@@ -836,13 +925,19 @@ ${settingsForm.getValues('modelDescription')}
                           </>
                         )}
                       </Label>
-                      <Input id="front-image-upload" type="file" accept="image/*" className="hidden" onChange={handleFrontImageUpload} />
+                      <Input id="front-image-upload" type="file" accept="image/*" className="hidden" onChange={handleFrontImageUpload} disabled={subscriptionTier === 'Free'}/>
                   </CardContent>
-                  <CardFooter>
-                    <Button disabled className="w-full">
+                  <CardFooter className="flex-col items-start gap-4">
+                    <Button onClick={handleAutoGenerateCollage} disabled={subscriptionTier === 'Free' || !studioFrontImage} className="w-full">
                       <Cuboid className="mr-2 h-4 w-4" />
                       {t('studio_generate_grid_button')}
                     </Button>
+                    {(studioGenerationProgress > 0) && (
+                      <div className="w-full space-y-2">
+                        <Progress value={studioGenerationProgress} className="w-full" />
+                        <p className="text-sm text-muted-foreground">{studioGenerationStatus}</p>
+                      </div>
+                    )}
                   </CardFooter>
                 </Card>
 
@@ -854,7 +949,7 @@ ${settingsForm.getValues('modelDescription')}
                   <CardContent className="space-y-4">
                      <Label htmlFor="collage-upload" className="w-full h-48 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center">
                         {studioCollage ? (
-                          <img src={studioCollage} alt="Eropgeluede Collage" className="object-contain w-full h-full rounded-lg" />
+                          <img src={studioCollage} alt={t('studio_collage_alt')} className="object-contain w-full h-full rounded-lg" />
                         ) : (
                           <>
                             <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
@@ -897,7 +992,7 @@ ${settingsForm.getValues('modelDescription')}
                                   </Button>
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                  <p>Copy Prompt</p>
+                                  <p>{t('studio_copy_prompt_tooltip')}</p>
                                 </TooltipContent>
                               </Tooltip>
                             </TooltipProvider>
@@ -919,7 +1014,7 @@ ${settingsForm.getValues('modelDescription')}
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    <p>Copy Prompt</p>
+                                    <p>{t('studio_copy_prompt_tooltip')}</p>
                                   </TooltipContent>
                                 </Tooltip>
                               </TooltipProvider>
