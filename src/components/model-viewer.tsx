@@ -6,7 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand, RotateCcw, RotateCw } from "lucide-react";
+import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
@@ -150,11 +150,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   React.useEffect(() => {
     const orbit = controlsRef.current.orbit;
     if (orbit) {
-      if (selectedObjectIndex !== null) {
-        orbit.enabled = isCtrlPressed;
-      } else {
-        orbit.enabled = true;
-      }
+      const isTransforming = controlsRef.current.transforms.some(tc => tc.dragging);
+      orbit.enabled = !isTransforming && (selectedObjectIndex === null || isCtrlPressed);
     }
   }, [selectedObjectIndex, isCtrlPressed]);
 
@@ -252,7 +249,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           const transformControls = new TransformControls(orbit.object, mountRef.current!);
           transformControls.attach(mesh);
           transformControls.addEventListener('dragging-changed', (event) => {
-            orbit.enabled = !event.value || isCtrlPressed;
+            orbit.enabled = !event.value;
           });
 
           transformControls.addEventListener('objectChange', () => {
@@ -272,7 +269,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         onModelError(err);
       });
     }
-  }, [files, printer, onModelError, onModelLoad, setAppState, isCtrlPressed]);
+  }, [files, printer, onModelError, onModelLoad, setAppState]);
 
   // Effect for managing transform controls visibility and mode
   React.useEffect(() => {
@@ -281,18 +278,20 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
     controlsRef.current.transforms.forEach((tc, index) => {
         const mesh = objectsRef.current[index];
-        if (index === selectedObjectIndex) {
-            tc.visible = true;
-            tc.setMode(transformMode);
-            (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
-            if (transformMode === 'rotate') {
-                tc.setRotationSnap(THREE.MathUtils.degToRad(45));
+        if (mesh) { // Ensure mesh exists
+            if (index === selectedObjectIndex) {
+                tc.visible = true;
+                tc.setMode(transformMode);
+                (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
+                if (transformMode === 'rotate') {
+                    tc.setRotationSnap(THREE.MathUtils.degToRad(45));
+                } else {
+                    tc.setRotationSnap(null);
+                }
             } else {
-                tc.setRotationSnap(null);
+                tc.visible = false;
+                (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
             }
-        } else {
-             tc.visible = false;
-             if(mesh) (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
         }
     });
   }, [selectedObjectIndex, transformMode]);
@@ -398,5 +397,3 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     </Card>
   );
 };
-
-    
