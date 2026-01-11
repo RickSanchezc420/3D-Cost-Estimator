@@ -80,9 +80,12 @@ export default function Home() {
           setError("Invalid file type detected. Please upload only STL or OBJ files.");
           setAppState("error");
       } else {
-          setFiles(prevFiles => [...prevFiles, ...validFiles]);
+          setFiles(prevFiles => {
+            const existingFileNames = new Set(prevFiles.map(f => f.name));
+            const uniqueNewFiles = validFiles.filter(f => !existingFileNames.has(f.name));
+            return [...prevFiles, ...uniqueNewFiles];
+          });
           setAppState("loading_model");
-          // Don't reset everything here. ModelViewer will handle adding new models.
           setError(null);
       }
     }
@@ -105,18 +108,26 @@ export default function Home() {
       
       for (let i = 0; i < geometries.length; i++) {
           const geometry = geometries[i];
-          const volume = calculateVolume(geometry);
+          const object = objects[i];
+          
+          if (!object) continue;
+
+          // Apply world matrix to get the transformed geometry for calculation
+          const transformedGeometry = geometry.clone().applyMatrix4(object.matrixWorld);
+          
+          const volume = calculateVolume(transformedGeometry);
           totalVolumeCm3 += volume;
           
-          const dimensions = getModelDimensions(geometry);
+          const dimensions = getModelDimensions(transformedGeometry);
           modelInfos.push({
-              name: objects[i]?.name || `Model ${i + 1}`,
+              name: object.name || `Model ${i + 1}`,
               volume,
               dimensions,
               materialGrams: volume * selectedPrinter.densityPLA,
           });
 
-          const posAttr = geometry.getAttribute('position');
+          // For merged bounding box, we need transformed vertices
+          const posAttr = transformedGeometry.getAttribute('position');
           for(let j=0; j<posAttr.count; j++) {
             const vec = new THREE.Vector3().fromBufferAttribute(posAttr, j);
             positions.push(vec.x, vec.y, vec.z);
@@ -181,7 +192,9 @@ export default function Home() {
   };
 
   const onCostSubmit = async (values: z.infer<typeof costSchema>) => {
-    if (!modelData || printCheck === 'too_large') {
+    if (!modelData) return;
+
+    if (printCheck === 'too_large') {
       toast({
         title: "Cannot Estimate Cost",
         description: "The model is too large for the selected printer's build volume.",
@@ -307,6 +320,7 @@ ${settingsForm.getValues('modelDescription')}
         <div className="h-[60vh] w-full">
            <ModelViewer 
               files={files} 
+              onFilesUpdate={setFiles}
               onModelUpdate={onModelUpdate} 
               onModelError={(e) => { setError(e); setAppState("error"); }} 
               setAppState={setAppState}
