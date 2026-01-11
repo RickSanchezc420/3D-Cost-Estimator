@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
@@ -15,15 +16,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
-import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
 import { PRINTERS, LAYER_HEIGHTS, MATERIALS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
-import type { CostEstimate, ModelData, SettingsSuggestion, Printer, MaterialType } from "@/lib/types";
+import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import * as THREE from "three";
+import { Skeleton } from "@/components/ui/skeleton";
+
+const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
+  ssr: false,
+  loading: () => (
+    <div className="h-full w-full bg-card rounded-lg flex items-center justify-center">
+      <div className="text-center text-muted-foreground">
+        <Loader2 className="mx-auto h-12 w-12 animate-spin text-primary" />
+        <p className="mt-2 font-semibold">Loading 3D Viewer...</p>
+      </div>
+    </div>
+  ),
+});
 
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
@@ -126,7 +139,10 @@ export default function Home() {
 
       const mergedGeometry = new THREE.BufferGeometry();
       const positions = [];
-      const defaultMaterial = selectedPrinter.materials[0];
+      
+      // Find the material type from the cost form if possible, otherwise default to the printer's first material
+      const materialTypeName = costForm.getValues("materialTypeName");
+      const currentMaterial = MATERIALS.find(m => m.name === materialTypeName) || selectedPrinter.materials[0];
       
       for (let i = 0; i < geometries.length; i++) {
           const geometry = geometries[i];
@@ -145,7 +161,7 @@ export default function Home() {
               name: object.name || `Model ${i + 1}`,
               volume,
               dimensions,
-              materialGrams: volume * defaultMaterial.density,
+              materialGrams: volume * currentMaterial.density,
           });
 
           // For merged bounding box, we need transformed vertices
@@ -162,7 +178,7 @@ export default function Home() {
       }
 
       const dimensions = getModelDimensions(mergedGeometry);
-      const totalMaterialGrams = totalVolumeCm3 * defaultMaterial.density;
+      const totalMaterialGrams = totalVolumeCm3 * currentMaterial.density;
       
       const { width, height, depth } = selectedPrinter.buildVolume;
       const isTooLarge = dimensions.width > width || dimensions.height > height || dimensions.depth > depth;
@@ -181,7 +197,8 @@ export default function Home() {
       setError("Could not process model geometry. One of the models might be corrupted or not watertight.");
       setAppState("error");
     }
-  }, [selectedPrinter]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPrinter, costForm.getValues("materialTypeName")]);
 
   const handleDragEvents = (e: React.DragEvent) => {
     e.preventDefault();
@@ -319,6 +336,8 @@ ${settingsForm.getValues('modelDescription')}
 
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
+  const objectsRef = React.useRef<THREE.Mesh[]>([]);
+
   // When selected printer changes, we need to update model data based on new default material
   React.useEffect(() => {
     if(modelData) {
@@ -332,10 +351,8 @@ ${settingsForm.getValues('modelDescription')}
             objectsRef.current
         );
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPrinter, onModelUpdate]);
+  }, [selectedPrinter, onModelUpdate, modelData, costForm]);
   
-  const objectsRef = React.useRef<THREE.Mesh[]>([]);
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
@@ -705,5 +722,4 @@ ${settingsForm.getValues('modelDescription')}
       </main>
     </div>
   );
-
-    
+}
