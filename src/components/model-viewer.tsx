@@ -25,82 +25,43 @@ interface ModelViewerProps {
 export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, onModelError, setAppState, printer }) => {
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [transformMode, setTransformMode] = React.useState<"translate" | "rotate" | "scale">("translate");
-  const sceneRef = React.useRef<THREE.Scene | null>(null);
-  const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
-  const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
-  const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>({ orbit: null!, transforms: [] });
-  const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
+  
+  const sceneRef = React.useRef<THREE.Scene>();
+  const cameraRef = React.useRef<THREE.PerspectiveCamera>();
+  const rendererRef = React.useRef<THREE.WebGLRenderer>();
+  const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>();
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
+  const raycasterRef = React.useRef<THREE.Raycaster>();
+
+  const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
   const [scaleValue, setScaleValue] = React.useState(100);
   const [isCtrlPressed, setIsCtrlPressed] = React.useState(false);
-  const raycaster = React.useRef(new THREE.Raycaster());
 
-  const setSelectedObject = React.useCallback((index: number | null) => {
-    const selectedColor = new THREE.Color(0x22c55e); // green-500
-    const defaultColor = new THREE.Color(0x0ea5e9); // blue-500
-  
-    objectsRef.current.forEach((mesh, i) => {
-      const material = mesh.material as THREE.MeshStandardMaterial;
-      if (index === i) {
-        material.color.set(selectedColor);
-      } else {
-        material.color.set(defaultColor);
-      }
-    });
-
-    controlsRef.current.transforms.forEach((tc, i) => {
-      if (index === i) {
-        tc.visible = true;
-        tc.setMode(transformMode);
-        if (transformMode === 'rotate') {
-            tc.setRotationSnap(THREE.MathUtils.degToRad(45));
-        } else {
-            tc.setRotationSnap(null);
-        }
-      } else {
-        tc.visible = false;
-      }
-    });
-    
-    if (index !== null) {
-      const selectedObject = objectsRef.current[index];
-      if (selectedObject) {
-          setScaleValue(Math.round(selectedObject.scale.x * 100));
-      }
-    }
-
-    setSelectedObjectIndex(index);
-  }, [transformMode]);
-
-  // Effect for initialization and cleanup
+  // Initialization effect
   React.useEffect(() => {
-    if (!mountRef.current) return;
-    
     const currentMount = mountRef.current;
+    if (!currentMount) return;
 
-    // Scene setup
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1f2937); // bg-gray-800
+    scene.background = new THREE.Color(0x1f2937);
     sceneRef.current = scene;
 
-    // Camera
     const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 2000);
     camera.position.set(0, 150, 250);
     cameraRef.current = camera;
 
-    // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
-    rendererRef.current = renderer;
     currentMount.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
 
-    // Controls
     const orbitControls = new OrbitControls(camera, renderer.domElement);
     orbitControls.enableDamping = true;
-    controlsRef.current.orbit = orbitControls;
     
-    // Lighting
+    controlsRef.current = { orbit: orbitControls, transforms: [] };
+    raycasterRef.current = new THREE.Raycaster();
+
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.8);
     scene.add(ambientLight);
     const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
@@ -110,104 +71,112 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     directionalLight2.position.set(-100, -100, -50);
     scene.add(directionalLight2);
     
-    // Animation loop
+    let animationFrameId: number;
     const animate = () => {
-      requestAnimationFrame(animate);
+      animationFrameId = requestAnimationFrame(animate);
       orbitControls.update();
       renderer.render(scene, camera);
     };
     animate();
 
-    // Handle resize
     const handleResize = () => {
-      if (!rendererRef.current || !cameraRef.current || !mountRef.current) return;
-      cameraRef.current.aspect = mountRef.current.clientWidth / mountRef.current.clientHeight;
-      cameraRef.current.updateProjectionMatrix();
-      rendererRef.current.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
+      if (!renderer || !camera || !currentMount) return;
+      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     };
     window.addEventListener('resize', handleResize);
-    
-    const onPointerDown = (event: PointerEvent) => {
-        if (!renderer.domElement.parentElement || !cameraRef.current) return;
 
-        const activeTransform = controlsRef.current.transforms.find(tc => tc.dragging);
-        if (activeTransform) {
-            return;
-        }
+    const onPointerDown = (event: PointerEvent) => {
+        if (!renderer.domElement.parentElement || !cameraRef.current || !raycasterRef.current) return;
+
+        const activeTransform = controlsRef.current?.transforms.find(tc => tc.dragging);
+        if (activeTransform) return;
 
         const rect = renderer.domElement.getBoundingClientRect();
         const mouse = new THREE.Vector2();
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.current.setFromCamera(mouse, cameraRef.current);
+        raycasterRef.current.setFromCamera(mouse, cameraRef.current);
 
-        const intersects = raycaster.current.intersectObjects(objectsRef.current, false);
+        const intersects = raycasterRef.current.intersectObjects(objectsRef.current, false);
 
         if (intersects.length > 0) {
             const objectIndex = intersects[0].object.userData.index;
-            setSelectedObject(objectIndex);
+            setSelectedObjectIndex(objectIndex);
         } else {
-            setSelectedObject(null);
+            setSelectedObjectIndex(null);
         }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Control') {
-        setIsCtrlPressed(true);
-      }
-    };
-    const handleKeyUp = (e: KeyboardEvent) => {
-      if (e.key === 'Control') {
-        setIsCtrlPressed(false);
-      }
-    };
+    const handleKeyDown = (e: KeyboardEvent) => (e.key === 'Control') && setIsCtrlPressed(true);
+    const handleKeyUp = (e: KeyboardEvent) => (e.key === 'Control') && setIsCtrlPressed(false);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
 
-    // Cleanup
     return () => {
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      if (renderer.domElement) {
-        renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-      }
-      controlsRef.current.transforms.forEach(tc => {
-        tc.dispose();
-        scene.remove(tc);
-      });
-      controlsRef.current.transforms = [];
-      objectsRef.current = [];
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      controlsRef.current?.transforms.forEach(tc => { tc.dispose(); scene.remove(tc); });
+      orbitControls.dispose();
+      cancelAnimationFrame(animationFrameId);
       if (currentMount && renderer.domElement) {
         currentMount.removeChild(renderer.domElement);
       }
-      orbitControls.dispose();
     };
-  }, [setSelectedObject]);
+  }, []);
 
+  // Effect for updating selection and controls
   React.useEffect(() => {
-    const orbit = controlsRef.current.orbit;
-    if (orbit) {
-      const isTransforming = controlsRef.current.transforms.some(tc => tc.dragging);
-      orbit.enabled = !isTransforming && (selectedObjectIndex === null || isCtrlPressed);
+    const selectedColor = new THREE.Color(0x22c55e); // green-500
+    const defaultColor = new THREE.Color(0x0ea5e9); // sky-500
+
+    objectsRef.current.forEach((mesh, i) => {
+      (mesh.material as THREE.MeshStandardMaterial).color.set(i === selectedObjectIndex ? selectedColor : defaultColor);
+    });
+
+    controlsRef.current?.transforms.forEach((tc, i) => {
+      if (i === selectedObjectIndex) {
+        tc.visible = true;
+        tc.enabled = true;
+        tc.setMode(transformMode);
+        tc.setRotationSnap(transformMode === 'rotate' ? THREE.MathUtils.degToRad(45) : null);
+      } else {
+        tc.visible = false;
+        tc.enabled = false;
+      }
+    });
+
+    if (selectedObjectIndex !== null) {
+      const selectedObject = objectsRef.current[selectedObjectIndex];
+      if (selectedObject) {
+        setScaleValue(Math.round(selectedObject.scale.x * 100));
+      }
     }
+  }, [selectedObjectIndex, transformMode]);
+  
+  // Effect to manage orbit controls based on interactions
+  React.useEffect(() => {
+    if (!controlsRef.current) return;
+    const { orbit } = controlsRef.current;
+    const isTransforming = controlsRef.current.transforms.some(tc => tc.dragging);
+    orbit.enabled = !isTransforming && (selectedObjectIndex === null || isCtrlPressed);
   }, [selectedObjectIndex, isCtrlPressed]);
 
-  // Effect for updating build plate and camera based on printer
+  // Effect for updating build plate
   React.useEffect(() => {
-    if (!sceneRef.current || !controlsRef.current.orbit) return;
+    if (!sceneRef.current || !controlsRef.current) return;
     const scene = sceneRef.current;
-
-    // Remove old build plate
+    
     const oldPlate = scene.getObjectByName("buildPlate");
     if (oldPlate) scene.remove(oldPlate);
     const oldGrid = scene.getObjectByName("gridHelper");
     if (oldGrid) scene.remove(oldGrid);
     
     const { width, depth, height } = printer.buildVolume;
-
-    // Build plate
     const plateGeometry = new THREE.BoxGeometry(width, 2, depth);
     const plateMaterial = new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 0.8 });
     const buildPlate = new THREE.Mesh(plateGeometry, plateMaterial);
@@ -220,103 +189,92 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     gridHelper.name = "gridHelper";
     scene.add(gridHelper);
 
-    // update camera
     const maxDim = Math.max(width, depth);
-    controlsRef.current.orbit.object.position.set(width / 2, height / 2, maxDim);
+    controlsRef.current.orbit.object.position.set(width / 2, height, maxDim * 1.2);
     controlsRef.current.orbit.target.set(0, 0, 0);
-
+    controlsRef.current.orbit.update();
   }, [printer]);
 
   // Effect for loading models
   React.useEffect(() => {
-    if (!sceneRef.current || !mountRef.current || !cameraRef.current) return;
+    if (!sceneRef.current || !cameraRef.current || !mountRef.current || !controlsRef.current) return;
     const scene = sceneRef.current;
-    const { orbit } = controlsRef.current;
+    const camera = cameraRef.current;
+    const mount = mountRef.current;
     
     // Clear previous models and controls
-    controlsRef.current.transforms.forEach(tc => {
-        tc.dispose();
-        scene.remove(tc);
-    });
+    controlsRef.current.transforms.forEach(tc => { tc.detach(); scene.remove(tc); tc.dispose(); });
     controlsRef.current.transforms = [];
     objectsRef.current.forEach(obj => scene.remove(obj));
     objectsRef.current = [];
-    setSelectedObject(null);
+    setSelectedObjectIndex(null);
 
-    if (files.length > 0) {
-      setAppState("loading_model");
-      const loadedGeometries: THREE.BufferGeometry[] = [];
-      const promises = files.map(file => new Promise<THREE.BufferGeometry>((resolve, reject) => {
-        const fileURL = URL.createObjectURL(file);
-        const fileType = file.name.split('.').pop()?.toLowerCase();
-        const loader = fileType === 'stl' ? new STLLoader() : new OBJLoader();
-        
-        loader.load(fileURL, 
-          (geometryOrObject) => {
-            URL.revokeObjectURL(fileURL);
-            const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
-            resolve(geometry);
-          }, 
-          undefined, 
-          (error) => {
-            URL.revokeObjectURL(fileURL);
-            console.error('An error happened during loading:', error);
-            reject("Failed to load a 3D model. The file might be corrupted.");
-          }
-        );
-      }));
-
-      Promise.all(promises).then(geometries => {
-        geometries.forEach((geometry, index) => {
-          const material = new THREE.MeshStandardMaterial({
-              color: 0x0ea5e9, // accent-blue-500
-              metalness: 0.1,
-              roughness: 0.5,
-          });
-
-          geometry.computeBoundingBox();
-          const mesh = new THREE.Mesh(geometry, material);
-          const box = new THREE.Box3().setFromObject(mesh);
-          const center = new THREE.Vector3();
-          box.getCenter(center);
-          mesh.position.sub(center); // Center geometry at origin
-
-          mesh.userData = { index };
-          scene.add(mesh);
-          objectsRef.current.push(mesh);
-          
-          const transformControls = new TransformControls(cameraRef.current!, mountRef.current!);
-          transformControls.attach(mesh);
-          transformControls.addEventListener('dragging-changed', (event) => {
-            orbit.enabled = !event.value;
-          });
-
-          transformControls.addEventListener('objectChange', () => {
-             if (transformControls.mode === 'scale' && selectedObjectIndex === index) {
-                const scale = mesh.scale.x;
-                setScaleValue(Math.round(scale * 100));
-            }
-          });
-          
-          transformControls.visible = false;
-          scene.add(transformControls);
-          controlsRef.current.transforms.push(transformControls);
-        });
-
-        onModelLoad(geometries);
-      }).catch(err => {
-        onModelError(err);
-      });
+    if (files.length === 0) {
+      onModelLoad([]);
+      return;
     }
-  }, [files, printer, onModelError, onModelLoad, setAppState, setSelectedObject]);
 
-  // Effect for managing transform controls visibility and mode based on selection
-  React.useEffect(() => {
-    setSelectedObject(selectedObjectIndex);
-  }, [selectedObjectIndex, transformMode, setSelectedObject]);
+    setAppState("loading_model");
+    const promises = files.map(file => new Promise<THREE.BufferGeometry>((resolve, reject) => {
+      const fileURL = URL.createObjectURL(file);
+      const loader = file.name.toLowerCase().endsWith('.stl') ? new STLLoader() : new OBJLoader();
+      loader.load(fileURL, 
+        (geometryOrObject) => {
+          URL.revokeObjectURL(fileURL);
+          const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
+          resolve(geometry);
+        }, 
+        undefined, 
+        (error) => {
+          URL.revokeObjectURL(fileURL);
+          console.error('An error happened during loading:', error);
+          reject("Failed to load a 3D model. The file might be corrupted.");
+        }
+      );
+    }));
 
+    Promise.all(promises).then(geometries => {
+      const newObjects: THREE.Mesh[] = [];
+      const newTransformControls: TransformControls[] = [];
+      
+      geometries.forEach((geometry, index) => {
+        const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.1, roughness: 0.5 });
+        geometry.computeBoundingBox();
+        const mesh = new THREE.Mesh(geometry, material);
+        const box = new THREE.Box3().setFromObject(mesh);
+        box.getCenter(mesh.position).multiplyScalar(-1);
+        mesh.userData = { index };
+        scene.add(mesh);
+        newObjects.push(mesh);
+        
+        const transformControls = new TransformControls(camera, mount);
+        transformControls.attach(mesh);
+        transformControls.addEventListener('dragging-changed', (event) => {
+          if (controlsRef.current) controlsRef.current.orbit.enabled = !event.value;
+        });
+        transformControls.addEventListener('objectChange', () => {
+           if (transformControls.mode === 'scale' && selectedObjectIndex === index) {
+              const scale = mesh.scale.x;
+              setScaleValue(Math.round(scale * 100));
+          }
+        });
+        transformControls.visible = false;
+        transformControls.enabled = false;
+        scene.add(transformControls);
+        newTransformControls.push(transformControls);
+      });
+      
+      objectsRef.current = newObjects;
+      if (controlsRef.current) {
+        controlsRef.current.transforms = newTransformControls;
+      }
 
-  // Effect for handling scaling from the slider
+      onModelLoad(geometries);
+    }).catch(err => {
+      onModelError(err);
+    });
+  }, [files, printer.name]); // Re-load models if printer changes
+
   const handleScaleChange = (value: number[]) => {
       const newScale = value[0];
       setScaleValue(newScale);
@@ -324,14 +282,10 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           const object = objectsRef.current[selectedObjectIndex];
           const scaleFactor = newScale / 100;
           object.scale.set(scaleFactor, scaleFactor, scaleFactor);
-          // We need to re-calculate geometry for volume etc.
-          // A simple way is to create a new scaled geometry
-          const scaledGeometry = object.geometry.clone();
-          scaledGeometry.scale(scaleFactor, scaleFactor, scaleFactor);
-
-          // This is a bit of a hack, we should update onModelLoad to accept updated geometries
-          // For now, let's just log it
-          console.log("Slider scaled, new scale factor:", scaleFactor);
+          // Trigger a manual update to recalculate everything if needed.
+          // This is a simplified approach. A more robust solution might involve a "recalculate" button.
+          // For now, we assume on-the-fly calculation is fast enough.
+          onModelLoad(objectsRef.current.map(obj => obj.geometry));
       }
   };
   
@@ -347,7 +301,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
     object.rotateOnWorldAxis(axisVector, radians);
   }
-
 
   return (
     <Card className="h-full w-full flex flex-col">
@@ -416,3 +369,5 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     </Card>
   );
 };
+
+    
