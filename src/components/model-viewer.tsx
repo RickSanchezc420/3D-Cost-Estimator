@@ -25,7 +25,7 @@ interface ModelViewerProps {
 
 export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, onModelError, setAppState, printer }) => {
   const mountRef = React.useRef<HTMLDivElement>(null);
-  const [transformMode, setTransformMode] = React.useState<"translate" | "rotate" | "scale">("translate");
+  const [transformMode, setTransformMode] = React.useState<"translate" | "scale">("translate");
   
   const sceneRef = React.useRef<THREE.Scene>();
   const cameraRef = React.useRef<THREE.PerspectiveCamera>();
@@ -36,6 +36,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
   const [selectedObject, setSelectedObject] = React.useState<THREE.Mesh | null>(null);
   const [scaleValue, setScaleValue] = React.useState(100);
+  const [rotationValues, setRotationValues] = React.useState({ x: 0, y: 0, z: 0 });
 
   // Initialization effect
   React.useEffect(() => {
@@ -88,12 +89,12 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     window.addEventListener('resize', handleResize);
 
     const onPointerDown = (event: PointerEvent) => {
-        if (!renderer.domElement.parentElement || !cameraRef.current || !raycasterRef.current) return;
+        if (!rendererRef.current?.domElement.parentElement || !cameraRef.current || !raycasterRef.current) return;
         
         const isTransforming = controlsRef.current?.transform?.dragging;
         if(isTransforming) return;
 
-        const rect = renderer.domElement.getBoundingClientRect();
+        const rect = rendererRef.current.domElement.getBoundingClientRect();
         const mouse = new THREE.Vector2();
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -137,7 +138,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           (mesh.material as THREE.MeshStandardMaterial).color.set(mesh === selectedObject ? selectedColor : defaultColor);
       });
   
-      // If there's an existing transform control, detach and dispose it
       if (controlsRef.current.transform) {
           controlsRef.current.transform.detach();
           scene.remove(controlsRef.current.transform);
@@ -149,7 +149,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           const transformControls = new TransformControls(camera, renderer.domElement);
           transformControls.attach(selectedObject);
           transformControls.setMode(transformMode);
-          transformControls.setRotationSnap(transformMode === 'rotate' ? THREE.MathUtils.degToRad(15) : null);
           
           transformControls.addEventListener('dragging-changed', (event) => {
             orbit.enabled = !event.value;
@@ -166,6 +165,16 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           scene.add(transformControls);
           controlsRef.current.transform = transformControls;
           setScaleValue(Math.round(selectedObject.scale.x * 100));
+          
+          const euler = new THREE.Euler().setFromQuaternion(selectedObject.quaternion, 'XYZ');
+          setRotationValues({
+              x: THREE.MathUtils.radToDeg(euler.x),
+              y: THREE.MathUtils.radToDeg(euler.y),
+              z: THREE.MathUtils.radToDeg(euler.z),
+          });
+
+      } else {
+        if(orbit) orbit.enabled = true;
       }
   
   }, [selectedObject, transformMode, onModelLoad]);
@@ -201,7 +210,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     if (!sceneRef.current || !cameraRef.current) return;
     const scene = sceneRef.current;
     
-    // Clear previous models and controls
     if (controlsRef.current?.transform) {
       controlsRef.current.transform.detach();
       scene.remove(controlsRef.current.transform);
@@ -242,7 +250,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       
       const boundingBox = new THREE.Box3();
       geometries.forEach(geometry => {
-        geometry.center(); // Center geometry to its own bounding box center
+        geometry.center(); 
         const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.1, roughness: 0.5 });
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
@@ -274,7 +282,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       onModelError(err);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, printer.name]); // Re-load models if printer changes
+  }, [files, printer.name]);
 
   const handleScaleChange = (value: number[]) => {
       const newScale = value[0];
@@ -286,13 +294,21 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       }
   };
   
-  const rotateSelectedObject = (axis: 'x' | 'y' | 'z', degrees: number) => {
+  const handleRotationChange = (axis: 'x' | 'y' | 'z', value: number) => {
     if (!selectedObject) return;
-    const radians = THREE.MathUtils.degToRad(degrees);
-    const axisVector = new THREE.Vector3(axis === 'x' ? 1 : 0, axis === 'y' ? 1 : 0, axis === 'z' ? 1 : 0);
-    selectedObject.rotateOnWorldAxis(axisVector, radians);
+
+    const newRotationValues = { ...rotationValues, [axis]: value };
+    setRotationValues(newRotationValues);
+
+    const euler = new THREE.Euler(
+        THREE.MathUtils.degToRad(newRotationValues.x),
+        THREE.MathUtils.degToRad(newRotationValues.y),
+        THREE.MathUtils.degToRad(newRotationValues.z),
+        'XYZ'
+    );
+    selectedObject.setRotationFromEuler(euler);
     onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
-  }
+  };
 
   const alignToBed = () => {
     if (!selectedObject) return;
@@ -306,7 +322,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     const vB = new THREE.Vector3();
     const vC = new THREE.Vector3();
   
-    // Group faces by normal
     for (let i = 0; i < position.count; i += 3) {
       vA.fromBufferAttribute(position, i);
       vB.fromBufferAttribute(position, i + 1);
@@ -332,7 +347,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     let largestArea = 0;
     let bestFaceNormal: THREE.Vector3 | null = null;
   
-    // Find the largest flat area
     for (const [, faceData] of faces) {
       if (faceData.area > largestArea) {
         largestArea = faceData.area;
@@ -341,16 +355,14 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     }
   
     if (bestFaceNormal) {
-      const targetNormal = new THREE.Vector3(0, 1, 0); // Align face to point up
+      const targetNormal = new THREE.Vector3(0, 1, 0); 
       const quaternion = new THREE.Quaternion().setFromUnitVectors(bestFaceNormal, targetNormal);
       
-      const currentQuaternion = selectedObject.quaternion.clone();
       selectedObject.quaternion.premultiply(quaternion);
 
-      // After rotating, we need to place it on the bed
       selectedObject.updateMatrixWorld();
       const box = new THREE.Box3().setFromObject(selectedObject);
-      selectedObject.position.y -= box.min.y; // Adjust y to sit on the build plate
+      selectedObject.position.y -= box.min.y; 
       
       onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
     }
@@ -365,12 +377,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             {files.length > 0 && (
               <TooltipProvider>
               <div className="absolute top-2 left-2 flex flex-col gap-2">
-                <ToggleGroup type="single" value={transformMode} onValueChange={(value: "translate" | "rotate" | "scale") => value && setTransformMode(value)} className="bg-background/50 backdrop-blur-sm rounded-md p-1">
+                <ToggleGroup type="single" value={transformMode} onValueChange={(value: "translate" | "scale") => value && setTransformMode(value)} className="bg-background/50 backdrop-blur-sm rounded-md p-1">
                   <ToggleGroupItem id="translate-btn" value="translate" aria-label="Translate">
                     <Move className="h-4 w-4" />
-                  </ToggleGroupItem>
-                  <ToggleGroupItem id="rotate-btn" value="rotate" aria-label="Rotate">
-                    <Rotate3d className="h-4 w-4" />
                   </ToggleGroupItem>
                   <ToggleGroupItem id="scale-btn" value="scale" aria-label="Scale">
                     <Scale className="h-4 w-4" />
@@ -378,48 +387,55 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                 </ToggleGroup>
                 
                 {selectedObject && (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button size="icon" variant="outline" className="h-8 w-8 bg-background/50 backdrop-blur-sm" onClick={alignToBed}>
-                        <Layers className="h-4 w-4"/>
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right">
-                      <p>Align to Bed</p>
-                    </TooltipContent>
-                  </Tooltip>
-                )}
-                
-                {selectedObject && transformMode === 'scale' && (
-                    <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
-                        <Label htmlFor="scale-slider" className="flex items-center gap-2 text-xs">
-                           <Scale className="h-4 w-4" /> Uniform Scale: {scaleValue}%
+                  <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={alignToBed}>
+                          <Layers className="h-4 w-4"/>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="right">
+                        <p>Align to Bed</p>
+                      </TooltipContent>
+                    </Tooltip>
+                      
+                    {transformMode === 'scale' && (
+                      <div className="space-y-2">
+                          <Label htmlFor="scale-slider" className="flex items-center gap-2 text-xs">
+                             <Scale className="h-4 w-4" /> Uniform Scale: {scaleValue}%
+                          </Label>
+                          <div className="flex items-center gap-2">
+                              <Shrink className="h-4 w-4" />
+                              <Slider
+                                  id="scale-slider"
+                                  min={10}
+                                  max={200}
+                                  step={1}
+                                  value={[scaleValue]}
+                                  onValueChange={handleScaleChange}
+                              />
+                              <Expand className="h-4 w-4" />
+                          </div>
+                      </div>
+                    )}
+                    
+                    <div className="space-y-2">
+                        <Label className="flex items-center gap-2 text-xs">
+                            <Rotate3d className="h-4 w-4" /> Rotation
                         </Label>
-                        <div className="flex items-center gap-2">
-                            <Shrink className="h-4 w-4" />
-                            <Slider
-                                id="scale-slider"
-                                min={10}
-                                max={200}
-                                step={1}
-                                value={[scaleValue]}
-                                onValueChange={handleScaleChange}
-                            />
-                            <Expand className="h-4 w-4" />
+                        <div className="space-y-1">
+                            <Label htmlFor="rot-x-slider" className="text-xs">X: {rotationValues.x.toFixed(0)}°</Label>
+                            <Slider id="rot-x-slider" min={0} max={360} step={1} value={[rotationValues.x]} onValueChange={(v) => handleRotationChange('x', v[0])} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="rot-y-slider" className="text-xs">Y: {rotationValues.y.toFixed(0)}°</Label>
+                            <Slider id="rot-y-slider" min={0} max={360} step={1} value={[rotationValues.y]} onValueChange={(v) => handleRotationChange('y', v[0])} />
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="rot-z-slider" className="text-xs">Z: {rotationValues.z.toFixed(0)}°</Label>
+                            <Slider id="rot-z-slider" min={0} max={360} step={1} value={[rotationValues.z]} onValueChange={(v) => handleRotationChange('z', v[0])} />
                         </div>
                     </div>
-                )}
-                
-                {selectedObject && transformMode === 'rotate' && (
-                  <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
-                      <Label className="flex items-center gap-2 text-xs">
-                         <Rotate3d className="h-4 w-4" /> Rotate 90°
-                      </Label>
-                      <div className="grid grid-cols-3 gap-2">
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('x', 90)}>X</Button>
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('y', 90)}>Y</Button>
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('z', 90)}>Z</Button>
-                      </div>
                   </div>
                 )}
               </div>
