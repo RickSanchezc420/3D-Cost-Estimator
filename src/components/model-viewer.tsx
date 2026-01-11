@@ -6,7 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { Move, Scale, Shrink, Expand, Layers, Rotate3d } from "lucide-react";
+import { Move, Scale, Layers, Rotate3d } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
@@ -18,13 +18,16 @@ import { Input } from "./ui/input";
 
 interface ModelViewerProps {
   files: File[];
-  onModelLoad: (geometries: THREE.BufferGeometry[]) => void;
+  onModelUpdate: (geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => void;
   onModelError: (error: string) => void;
   setAppState: (state: "idle" | "loading_model" | "processing_model" | "ready" | "error") => void;
   printer: Printer;
 }
 
-export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, onModelError, setAppState, printer }) => {
+const DEFAULT_COLOR = new THREE.Color(0x0ea5e9); // sky-500
+const SELECTED_COLOR = new THREE.Color(0x22c55e); // green-500
+
+export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelUpdate, onModelError, setAppState, printer }) => {
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [transformMode, setTransformMode] = React.useState<"translate" | "scale">("translate");
   
@@ -41,11 +44,83 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
   const notifyModelUpdate = React.useCallback(() => {
     if (objectsRef.current.length > 0) {
-      onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+      onModelUpdate(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrix)), objectsRef.current);
     } else {
-      onModelLoad([]);
+      onModelUpdate([], []);
     }
-  }, [onModelLoad]);
+  }, [onModelUpdate]);
+  
+  const placeOnBed = React.useCallback((object: THREE.Mesh) => {
+    object.updateMatrixWorld();
+    const box = new THREE.Box3().setFromObject(object);
+    if (box.min.y < 0) {
+        object.position.y -= box.min.y;
+    }
+  }, []);
+
+  const alignToBed = React.useCallback((object: THREE.Mesh) => {
+    const geometry = object.geometry;
+    const position = geometry.attributes.position as THREE.BufferAttribute;
+    if (!position) return;
+  
+    const faces = new Map<string, { normal: THREE.Vector3, area: number }>();
+    const tempNormal = new THREE.Vector3();
+    const vA = new THREE.Vector3();
+    const vB = new THREE.Vector3();
+    const vC = new THREE.Vector3();
+  
+    for (let i = 0; i < position.count; i += 3) {
+      vA.fromBufferAttribute(position, i);
+      vB.fromBufferAttribute(position, i + 1);
+      vC.fromBufferAttribute(position, i + 2);
+  
+      vA.applyMatrix4(object.matrixWorld);
+      vB.applyMatrix4(object.matrixWorld);
+      vC.applyMatrix4(object.matrixWorld);
+  
+      tempNormal.copy(vB).sub(vA).cross(vC.sub(vA)).normalize();
+  
+      const key = `${Math.round(tempNormal.x*100)},${Math.round(tempNormal.y*100)},${Math.round(tempNormal.z*100)}`;
+      const area = new THREE.Triangle(vA, vB, vC).getArea();
+      
+      if (!faces.has(key)) {
+        faces.set(key, { normal: tempNormal.clone(), area: 0 });
+      }
+      const faceData = faces.get(key)!;
+      faceData.area += area;
+    }
+  
+    let largestArea = 0;
+    let bestFaceNormal: THREE.Vector3 | null = null;
+  
+    // Find the largest downward-facing or horizontal face
+    for (const [, faceData] of faces) {
+      if (faceData.normal.y <= 0 && faceData.area > largestArea) {
+        largestArea = faceData.area;
+        bestFaceNormal = faceData.normal;
+      }
+    }
+    // If no flat bottom surface, find largest overall
+    if (!bestFaceNormal) {
+        for (const [, faceData] of faces) {
+            if (faceData.area > largestArea) {
+              largestArea = faceData.area;
+              bestFaceNormal = faceData.normal;
+            }
+          }
+    }
+
+    if (bestFaceNormal) {
+      const targetNormal = new THREE.Vector3(0, -1, 0); 
+      const quaternion = new THREE.Quaternion().setFromUnitVectors(bestFaceNormal, targetNormal);
+      
+      object.quaternion.premultiply(quaternion);
+
+      placeOnBed(object);
+      notifyModelUpdate();
+    }
+  }, [placeOnBed, notifyModelUpdate]);
+
 
   // Initialization effect
   React.useEffect(() => {
@@ -90,15 +165,15 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     animate();
 
     const handleResize = () => {
-      if (!renderer || !camera || !currentMount) return;
-      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+      if (!rendererRef.current || !cameraRef.current || !currentMount) return;
+      cameraRef.current.aspect = currentMount.clientWidth / currentMount.clientHeight;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(currentMount.clientWidth, currentMount.clientHeight);
     };
     window.addEventListener('resize', handleResize);
 
     const onPointerDown = (event: PointerEvent) => {
-        if (!rendererRef.current?.domElement.parentElement || !cameraRef.current || !raycasterRef.current) return;
+        if (!rendererRef.current || !cameraRef.current || !raycasterRef.current) return;
         
         const isTransforming = controlsRef.current?.transform?.dragging;
         if(isTransforming) return;
@@ -113,38 +188,40 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
         if (intersects.length > 0) {
             const object = intersects[0].object as THREE.Mesh;
-            setSelectedObject(object);
+            if (object !== selectedObject) {
+              setSelectedObject(object);
+            }
         } else {
-            setSelectedObject(null);
+             if (selectedObject) {
+                setSelectedObject(null);
+             }
         }
     };
-    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    rendererRef.current.domElement.addEventListener('pointerdown', onPointerDown);
     
     return () => {
       window.removeEventListener('resize', handleResize);
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      rendererRef.current?.domElement.removeEventListener('pointerdown', onPointerDown);
       controlsRef.current?.transform?.dispose();
       orbitControls.dispose();
       cancelAnimationFrame(animationFrameId);
-      if (currentMount && renderer.domElement) {
-        currentMount.removeChild(renderer.domElement);
+      if (currentMount && rendererRef.current?.domElement) {
+        currentMount.removeChild(rendererRef.current.domElement);
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Effect for updating selection and controls
   React.useEffect(() => {
       if (!sceneRef.current || !cameraRef.current || !rendererRef.current || !controlsRef.current) return;
-      const scene = sceneRef.current;
-      const camera = cameraRef.current;
-      const renderer = rendererRef.current;
-      const { orbit } = controlsRef.current;
-  
-      const selectedColor = new THREE.Color(0x22c55e); // green-500
-      const defaultColor = new THREE.Color(0x0ea5e9); // sky-500
+      const scene = scene.current;
+      const camera = camera.current;
+      const renderer = renderer.current;
+      const { orbit } = controls.current;
   
       objectsRef.current.forEach(mesh => {
-          (mesh.material as THREE.MeshStandardMaterial).color.set(mesh === selectedObject ? selectedColor : defaultColor);
+          (mesh.material as THREE.MeshStandardMaterial).color.set(mesh === selectedObject ? SELECTED_COLOR : DEFAULT_COLOR);
       });
   
       if (controlsRef.current.transform) {
@@ -158,27 +235,32 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           const transformControls = new TransformControls(camera, renderer.domElement);
           transformControls.attach(selectedObject);
           transformControls.setMode(transformMode);
+          transformControls.setRotationSnap(THREE.MathUtils.degToRad(15));
           
           transformControls.addEventListener('dragging-changed', (event) => {
             orbit.enabled = !event.value;
           });
           
           transformControls.addEventListener('objectChange', () => {
-            if (transformControls.mode === 'scale') {
+            if (transformMode === 'scale') {
                 const scale = selectedObject.scale.x;
                 setScaleValue(Math.round(scale * 100));
+            } else {
+                const euler = new THREE.Euler().setFromQuaternion(selectedObject.quaternion, 'XYZ');
+                setRotationValues({
+                    x: THREE.MathUtils.radToDeg(euler.x),
+                    y: THREE.MathUtils.radToDeg(euler.y),
+                    z: THREE.MathUtils.radToDeg(euler.z),
+                });
             }
-            const box = new THREE.Box3().setFromObject(selectedObject);
-            if (box.min.y < 0) {
-                selectedObject.position.y -= box.min.y;
-            }
+            placeOnBed(selectedObject);
             notifyModelUpdate();
           });
 
           scene.add(transformControls);
           controlsRef.current.transform = transformControls;
-          setScaleValue(Math.round(selectedObject.scale.x * 100));
           
+          setScaleValue(Math.round(selectedObject.scale.x * 100));
           const euler = new THREE.Euler().setFromQuaternion(selectedObject.quaternion, 'XYZ');
           setRotationValues({
               x: THREE.MathUtils.radToDeg(euler.x),
@@ -188,6 +270,12 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
       } else {
         if(orbit) orbit.enabled = true;
+      }
+      
+      return () => {
+        if(controlsRef.current?.transform) {
+            controlsRef.current.transform.dispose();
+        }
       }
   
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -225,87 +313,82 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   React.useEffect(() => {
     if (!sceneRef.current || !cameraRef.current) return;
     const scene = sceneRef.current;
-    
-    if (controlsRef.current?.transform) {
-      controlsRef.current.transform.detach();
-      scene.remove(controlsRef.current.transform);
-      controlsRef.current.transform.dispose();
-      controlsRef.current.transform = null;
-    }
-    objectsRef.current.forEach(obj => scene.remove(obj));
-    objectsRef.current = [];
-    setSelectedObject(null);
+    const camera = cameraRef.current;
 
-    if (files.length === 0) {
-      onModelLoad([]);
-      return;
+    // Determine which files are new
+    const existingFileNames = objectsRef.current.map(obj => obj.name);
+    const newFiles = files.filter(file => !existingFileNames.includes(file.name));
+
+    if (newFiles.length === 0) {
+        // Handle file removal if necessary (not implemented here)
+        // Or if files are the same, do nothing.
+        return;
     }
 
     setAppState("loading_model");
-    const promises = files.map(file => new Promise<THREE.BufferGeometry>((resolve, reject) => {
+    const promises = newFiles.map(file => new Promise<{geometry: THREE.BufferGeometry, file: File}>((resolve, reject) => {
       const fileURL = URL.createObjectURL(file);
       const loader = file.name.toLowerCase().endsWith('.stl') ? new STLLoader() : new OBJLoader();
       loader.load(fileURL, 
         (geometryOrObject) => {
           URL.revokeObjectURL(fileURL);
           const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
-          resolve(geometry);
+          resolve({geometry, file});
         }, 
         undefined, 
         (error) => {
           URL.revokeObjectURL(fileURL);
           console.error('An error happened during loading:', error);
-          reject("Failed to load a 3D model. The file might be corrupted.");
+          reject(`Failed to load ${file.name}. It might be corrupted.`);
         }
       );
     }));
 
-    Promise.all(promises).then(geometries => {
+    Promise.all(promises).then(loadedData => {
       const newObjects: THREE.Mesh[] = [];
-      const loadedGeometries: THREE.BufferGeometry[] = [];
-      
-      const boundingBox = new THREE.Box3();
-      geometries.forEach(geometry => {
+      loadedData.forEach(({geometry, file}) => {
         geometry.center(); 
-        const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.1, roughness: 0.5 });
+        const material = new THREE.MeshStandardMaterial({ color: DEFAULT_COLOR, metalness: 0.1, roughness: 0.5 });
         const mesh = new THREE.Mesh(geometry, material);
-        scene.add(mesh);
+        mesh.name = file.name;
         
-        mesh.updateMatrixWorld();
-        const box = new THREE.Box3().setFromObject(mesh);
-        if (box.min.y < 0) {
-            mesh.position.y -= box.min.y;
-        }
-
+        alignToBed(mesh); // Auto align and place on bed
+        
+        scene.add(mesh);
         newObjects.push(mesh);
-        loadedGeometries.push(geometry.clone().applyMatrix4(mesh.matrixWorld));
-        boundingBox.expandByObject(mesh);
+        objectsRef.current.push(mesh);
       });
       
-      objectsRef.current = newObjects;
-      
-      const center = new THREE.Vector3();
-      boundingBox.getCenter(center);
-      const size = new THREE.Vector3();
-      boundingBox.getSize(size);
-      
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const fitHeightDistance = maxDim / (2 * Math.atan(Math.PI * cameraRef.current!.fov / 360));
-      const fitWidthDistance = fitHeightDistance / cameraRef.current!.aspect;
-      const distance = 1.5 * Math.max(fitHeightDistance, fitWidthDistance);
+      // Focus camera on the new objects if they are the first ones
+      if (objectsRef.current.length === newObjects.length) {
+        const boundingBox = new THREE.Box3();
+        newObjects.forEach(obj => {
+          boundingBox.expandByObject(obj);
+        });
 
-      if (cameraRef.current && controlsRef.current) {
-        cameraRef.current.position.copy(center).add(new THREE.Vector3(0, 0, distance));
-        cameraRef.current.lookAt(center);
-        controlsRef.current.orbit.target.copy(center);
+        const center = new THREE.Vector3();
+        boundingBox.getCenter(center);
+        const size = new THREE.Vector3();
+        boundingBox.getSize(size);
+        
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const fitHeightDistance = maxDim / (2 * Math.atan(Math.PI * camera.fov / 360));
+        const fitWidthDistance = fitHeightDistance / camera.aspect;
+        const distance = 1.5 * Math.max(fitHeightDistance, fitWidthDistance);
+
+        if (controlsRef.current) {
+          camera.position.copy(center).add(new THREE.Vector3(0, 0, distance));
+          camera.lookAt(center);
+          controlsRef.current.orbit.target.copy(center);
+        }
       }
       
-      onModelLoad(loadedGeometries);
+      notifyModelUpdate();
     }).catch(err => {
       onModelError(err);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, printer.name]);
+  }, [files, printer.name, alignToBed]);
 
   const handleScaleChange = (value: number[]) => {
       const newScale = value[0];
@@ -313,12 +396,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       if (selectedObject) {
           const scaleFactor = newScale / 100;
           selectedObject.scale.set(scaleFactor, scaleFactor, scaleFactor);
-          
-          selectedObject.updateMatrixWorld();
-          const box = new THREE.Box3().setFromObject(selectedObject);
-          if (box.min.y < 0) {
-              selectedObject.position.y -= box.min.y;
-          }
+          placeOnBed(selectedObject);
           notifyModelUpdate();
       }
   };
@@ -326,9 +404,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const handleRotationChange = (axis: 'x' | 'y' | 'z', value: number) => {
     if (!selectedObject) return;
 
-    const clampedValue = Math.max(0, Math.min(360, value));
-
-    const newRotationValues = { ...rotationValues, [axis]: clampedValue };
+    const newRotationValues = { ...rotationValues, [axis]: value % 360 };
     setRotationValues(newRotationValues);
 
     const euler = new THREE.Euler(
@@ -338,74 +414,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         'XYZ'
     );
     selectedObject.setRotationFromEuler(euler);
-    
-    selectedObject.updateMatrixWorld();
-    const box = new THREE.Box3().setFromObject(selectedObject);
-    if (box.min.y < 0) {
-        selectedObject.position.y -= box.min.y;
-    }
-    
+    placeOnBed(selectedObject);
     notifyModelUpdate();
   };
-
-  const alignToBed = () => {
-    if (!selectedObject) return;
-    const geometry = selectedObject.geometry;
-    const position = geometry.attributes.position as THREE.BufferAttribute;
-    if (!position) return;
-  
-    const faces = new Map<string, { normal: THREE.Vector3, area: number, vertices: THREE.Vector3[] }>();
-    const tempNormal = new THREE.Vector3();
-    const vA = new THREE.Vector3();
-    const vB = new THREE.Vector3();
-    const vC = new THREE.Vector3();
-  
-    for (let i = 0; i < position.count; i += 3) {
-      vA.fromBufferAttribute(position, i);
-      vB.fromBufferAttribute(position, i + 1);
-      vC.fromBufferAttribute(position, i + 2);
-  
-      vA.applyMatrix4(selectedObject.matrixWorld);
-      vB.applyMatrix4(selectedObject.matrixWorld);
-      vC.applyMatrix4(selectedObject.matrixWorld);
-  
-      tempNormal.copy(vB).sub(vA).cross(vC.sub(vA)).normalize();
-  
-      const key = `${Math.round(tempNormal.x*1000)},${Math.round(tempNormal.y*1000)},${Math.round(tempNormal.z*1000)}`;
-      const area = new THREE.Triangle(vA, vB, vC).getArea();
-      
-      if (!faces.has(key)) {
-        faces.set(key, { normal: tempNormal.clone(), area: 0, vertices: [] });
-      }
-      const faceData = faces.get(key)!;
-      faceData.area += area;
-      faceData.vertices.push(vA.clone(), vB.clone(), vC.clone());
-    }
-  
-    let largestArea = 0;
-    let bestFaceNormal: THREE.Vector3 | null = null;
-  
-    for (const [, faceData] of faces) {
-      if (faceData.area > largestArea) {
-        largestArea = faceData.area;
-        bestFaceNormal = faceData.normal;
-      }
-    }
-  
-    if (bestFaceNormal) {
-      const targetNormal = new THREE.Vector3(0, 1, 0); 
-      const quaternion = new THREE.Quaternion().setFromUnitVectors(bestFaceNormal, targetNormal);
-      
-      selectedObject.quaternion.premultiply(quaternion);
-
-      selectedObject.updateMatrixWorld();
-      const box = new THREE.Box3().setFromObject(selectedObject);
-      selectedObject.position.y -= box.min.y; 
-      
-      notifyModelUpdate();
-    }
-  };
-  
 
   const RotationAxisControl = ({ axis }: { axis: 'x' | 'y' | 'z' }) => {
     const value = rotationValues[axis];
@@ -419,8 +430,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             type="number"
             className="h-8 w-20"
             value={value.toFixed(0)}
-            onChange={(e) => handleRotationChange(axis, parseInt(e.target.value) || 0)}
-            onBlur={(e) => handleRotationChange(axis, Math.max(0, Math.min(360, parseInt(e.target.value) || 0)))}
+            onChange={(e) => handleRotationChange(axis, parseFloat(e.target.value) || 0)}
             min={0}
             max={360}
           />
@@ -429,8 +439,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         <Slider value={[value]} onValueChange={(v) => handleRotationChange(axis, v[0])} max={360} step={1} />
         <div className="flex gap-1">
           {[90, 180, 270].map(angle => (
-            <Button key={angle} size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => handleRotationChange(axis, angle)}>
-              {angle}°
+            <Button key={angle} size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => handleRotationChange(axis, (rotationValues[axis] + angle) % 360)}>
+              +{angle}°
             </Button>
           ))}
         </div>
@@ -460,7 +470,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                   <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-4 w-56">
                     <Tooltip>
                       <TooltipTrigger asChild>
-                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={alignToBed}>
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => alignToBed(selectedObject)}>
                           <Layers className="h-4 w-4"/>
                         </Button>
                       </TooltipTrigger>
@@ -475,7 +485,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                              <Scale className="h-4 w-4" /> Uniform Scale: {scaleValue}%
                           </Label>
                           <div className="flex items-center gap-2">
-                              <Shrink className="h-4 w-4" />
                               <Slider
                                   id="scale-slider"
                                   min={10}
@@ -484,7 +493,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                                   value={[scaleValue]}
                                   onValueChange={handleScaleChange}
                               />
-                              <Expand className="h-4 w-4" />
                           </div>
                       </div>
                     )}

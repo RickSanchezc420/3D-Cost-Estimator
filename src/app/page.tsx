@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, Languages, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 
@@ -82,16 +82,13 @@ export default function Home() {
       } else {
           setFiles(prevFiles => [...prevFiles, ...validFiles]);
           setAppState("loading_model");
-          setModelData(null);
-          setCostEstimate(null);
-          setSettingsSuggestion(null);
+          // Don't reset everything here. ModelViewer will handle adding new models.
           setError(null);
-          setPrintCheck("not_checked");
       }
     }
   };
 
-  const onModelLoad = (geometries: THREE.BufferGeometry[]) => {
+  const onModelUpdate = (geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
     setAppState("processing_model");
     try {
       if (geometries.length === 0) {
@@ -100,40 +97,36 @@ export default function Home() {
         return;
       }
       
-      const combinedGeometry = new THREE.BufferGeometry();
-      const geometriesToCombine = [];
       const modelInfos = [];
       let totalVolumeCm3 = 0;
 
+      const mergedGeometry = new THREE.BufferGeometry();
+      const positions = [];
+      
       for (let i = 0; i < geometries.length; i++) {
           const geometry = geometries[i];
           const volume = calculateVolume(geometry);
           totalVolumeCm3 += volume;
-
+          
           const dimensions = getModelDimensions(geometry);
           modelInfos.push({
-              name: files[i]?.name || `Model ${i + 1}`,
+              name: objects[i]?.name || `Model ${i + 1}`,
               volume,
               dimensions,
               materialGrams: volume * selectedPrinter.densityPLA,
           });
-          geometriesToCombine.push(geometry);
-      }
-      
-      const mergedGeometry = new THREE.BufferGeometry();
-      const positions = [];
-      const normals = [];
-      
-      for(const geom of geometriesToCombine) {
-        const posAttr = geom.getAttribute('position');
-        for(let i=0; i<posAttr.count; i++) {
-          const vec = new THREE.Vector3().fromBufferAttribute(posAttr, i);
-          positions.push(vec.x, vec.y, vec.z);
-        }
+
+          const posAttr = geometry.getAttribute('position');
+          for(let j=0; j<posAttr.count; j++) {
+            const vec = new THREE.Vector3().fromBufferAttribute(posAttr, j);
+            positions.push(vec.x, vec.y, vec.z);
+          }
       }
 
-      mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-      mergedGeometry.computeBoundingBox();
+      if (positions.length > 0) {
+        mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        mergedGeometry.computeBoundingBox();
+      }
 
       const dimensions = getModelDimensions(mergedGeometry);
       const totalMaterialGrams = totalVolumeCm3 * selectedPrinter.densityPLA;
@@ -171,6 +164,10 @@ export default function Home() {
   
   const handleDragLeave = (e: React.DragEvent) => {
     handleDragEvents(e);
+    // Do not set to idle if we are over a child element
+    if (e.currentTarget.contains(e.relatedTarget as Node)) {
+        return;
+    }
     setAppState("idle");
   };
 
@@ -310,7 +307,7 @@ ${settingsForm.getValues('modelDescription')}
         <div className="h-[60vh] w-full">
            <ModelViewer 
               files={files} 
-              onModelLoad={onModelLoad} 
+              onModelUpdate={onModelUpdate} 
               onModelError={(e) => { setError(e); setAppState("error"); }} 
               setAppState={setAppState}
               printer={selectedPrinter}
@@ -353,21 +350,28 @@ ${settingsForm.getValues('modelDescription')}
                                 className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
                                             isProcessing ? "cursor-not-allowed opacity-50" : "")}>
                             <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                            {files.length > 0 ? (
-                                <>
-                                <FileIcon className="w-8 h-8 mb-3 text-primary"/>
-                                <p className="mb-2 text-sm text-foreground"><span className="font-semibold">{files.length} file(s) selected</span></p>
-                                <p className="text-xs text-muted-foreground">Click to add more or drag and drop</p>
-                                </>
-                            ) : (
-                                <>
                                 <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
                                 <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
-                                </>
-                            )}
                             </div>
                         </label>
                       </div>
+
+                       {files.length > 0 && (
+                          <div className="space-y-2">
+                              <Label>Loaded Models</Label>
+                              <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
+                                  {files.map((file, index) => (
+                                      <div key={index} className="flex items-center justify-between text-sm p-1 bg-secondary/20 rounded-sm">
+                                          <p className="truncate flex items-center gap-2">
+                                            <FileIcon className="h-4 w-4" />
+                                            {file.name}
+                                          </p>
+                                      </div>
+                                  ))}
+                              </div>
+                          </div>
+                      )}
+
                     </CardContent>
                 </Card>
                 
@@ -394,7 +398,7 @@ ${settingsForm.getValues('modelDescription')}
                                 <XCircle className="h-4 w-4" />
                                 <AlertTitle>Model Too Large</AlertTitle>
                                 <AlertDescription>
-                                    The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm).
+                                    The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm). Please scale it down or remove items.
                                 </AlertDescription>
                             </Alert>
                         )}
