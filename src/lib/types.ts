@@ -1,7 +1,8 @@
 export type MaterialColor = {
   name: string;
   // A multiplier to the base material cost. 1.0 is standard, 1.1 is 10% more expensive.
-  costMultiplier?: number; 
+  costMultiplier?: number;
+  hex?: string;
 };
 
 export type MaterialType = {

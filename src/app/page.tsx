@@ -593,7 +593,10 @@ ${settingsForm.getValues('modelDescription')}
                                     <SelectContent>
                                       {selectedMaterialType?.colors.map(c => (
                                         <SelectItem key={c.name} value={c.name}>
-                                          {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
+                                          <div className="flex items-center gap-2">
+                                            <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
+                                            {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
+                                          </div>
                                         </SelectItem>
                                       ))}
                                     </SelectContent>

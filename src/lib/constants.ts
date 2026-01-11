@@ -8,31 +8,31 @@ export const MATERIALS: MaterialType[] = [
         density: 1.24,
         colors: [
             // Standard
-            { name: 'Aquamarine' }, { name: 'Apple Green' }, { name: 'Black' }, { name: 'Blue' }, { name: 'Brown' },
-            { name: 'Fuchsia' }, { name: 'Gold' }, { name: 'Ice Blue' }, { name: 'Khaki' }, { name: 'Light Blue' },
-            { name: 'Light Brown' }, { name: 'Light Pink' }, { name: 'Mustard' }, { name: 'Mellow Yellow' },
-            { name: 'Navy Blue' }, { name: 'Ocre' }, { name: 'Olive Green' }, { name: 'Orange' }, { name: 'Pink' },
-            { name: 'Pink Panther' }, { name: 'Red' }, { name: 'Silver/Grey' }, { name: 'Violet' }, { name: 'White' },
-            { name: 'Yellow' },
+            { name: 'Aquamarine', hex: '#7FFFD4' }, { name: 'Apple Green', hex: '#8DB600' }, { name: 'Black', hex: '#000000' }, { name: 'Blue', hex: '#0000FF' }, { name: 'Brown', hex: '#964B00' },
+            { name: 'Fuchsia', hex: '#FF00FF' }, { name: 'Gold', hex: '#FFD700' }, { name: 'Ice Blue', hex: '#99FFFF' }, { name: 'Khaki', hex: '#C3B091' }, { name: 'Light Blue', hex: '#ADD8E6' },
+            { name: 'Light Brown', hex: '#B5651D' }, { name: 'Light Pink', hex: '#FFB6C1' }, { name: 'Mustard', hex: '#FFDB58' }, { name: 'Mellow Yellow', hex: '#F8DE7E' },
+            { name: 'Navy Blue', hex: '#000080' }, { name: 'Ocre', hex: '#CC7722' }, { name: 'Olive Green', hex: '#808000' }, { name: 'Orange', hex: '#FFA500' }, { name: 'Pink', hex: '#FFC0CB' },
+            { name: 'Pink Panther', hex: '#FF69B4' }, { name: 'Red', hex: '#FF0000' }, { name: 'Silver/Grey', hex: '#C0C0C0' }, { name: 'Violet', hex: '#8F00FF' }, { name: 'White', hex: '#FFFFFF' },
+            { name: 'Yellow', hex: '#FFFF00' },
             // Military - same price
-            { name: 'Army Green' },
+            { name: 'Army Green', hex: '#4B5320' },
              // Silk - 15% more expensive
-            { name: 'Silk Aluminum', costMultiplier: 1.15 }, { name: 'Silk Blue', costMultiplier: 1.15 },
-            { name: 'Silk Fuchsia', costMultiplier: 1.15 }, { name: 'Silk Gold', costMultiplier: 1.15 },
-            { name: 'Silk Gold Rose', costMultiplier: 1.15 }, { name: 'Silk Graphite', costMultiplier: 1.15 },
-            { name: 'Silk Green', costMultiplier: 1.15 }, { name: 'Silk Green Mint', costMultiplier: 1.15 },
-            { name: 'Silk Peach', costMultiplier: 1.15 }, { name: 'Silk Purple', costMultiplier: 1.15 },
-            { name: 'Silk Red', costMultiplier: 1.15 }, { name: 'Silk Sand', costMultiplier: 1.15 },
-            { name: 'Silk White Pearl', costMultiplier: 1.15 },
+            { name: 'Silk Aluminum', costMultiplier: 1.15, hex: '#A9A9A9' }, { name: 'Silk Blue', costMultiplier: 1.15, hex: '#4169E1' },
+            { name: 'Silk Fuchsia', costMultiplier: 1.15, hex: '#E567A3' }, { name: 'Silk Gold', costMultiplier: 1.15, hex: '#DAA520' },
+            { name: 'Silk Gold Rose', costMultiplier: 1.15, hex: '#B76E79' }, { name: 'Silk Graphite', costMultiplier: 1.15, hex: '#4C4E52' },
+            { name: 'Silk Green', costMultiplier: 1.15, hex: '#3CB371' }, { name: 'Silk Green Mint', costMultiplier: 1.15, hex: '#98FF98' },
+            { name: 'Silk Peach', costMultiplier: 1.15, hex: '#FFDAB9' }, { name: 'Silk Purple', costMultiplier: 1.15, hex: '#9370DB' },
+            { name: 'Silk Red', costMultiplier: 1.15, hex: '#C41E3A' }, { name: 'Silk Sand', costMultiplier: 1.15, hex: '#C2B280' },
+            { name: 'Silk White Pearl', costMultiplier: 1.15, hex: '#F5F5DC' },
             // Space (Glitter) - 10% more expensive
-            { name: 'Bright Black', costMultiplier: 1.10 }, { name: 'Bright Blue', costMultiplier: 1.10 },
-            { name: 'Bright Gold', costMultiplier: 1.10 }, { name: 'Bright Green', costMultiplier: 1.10 },
-            { name: 'Bright Red', costMultiplier: 1.10 }, { name: 'Bright Silver', costMultiplier: 1.10 },
+            { name: 'Bright Black', costMultiplier: 1.10, hex: '#1C1C1C' }, { name: 'Bright Blue', costMultiplier: 1.10, hex: '#00BFFF' },
+            { name: 'Bright Gold', costMultiplier: 1.10, hex: '#F0E68C' }, { name: 'Bright Green', costMultiplier: 1.10, hex: '#00FF7F' },
+            { name: 'Bright Red', costMultiplier: 1.10, hex: '#FF4500' }, { name: 'Bright Silver', costMultiplier: 1.10, hex: '#DCDCDC' },
              // Special - cost varies
-            { name: 'Firefly (Glow)', costMultiplier: 1.25 }, { name: 'Fluor Orange', costMultiplier: 1.10 },
-            { name: 'Marble', costMultiplier: 1.20 }, { name: 'Metallic Bronze', costMultiplier: 1.20 },
+            { name: 'Firefly (Glow)', costMultiplier: 1.25, hex: '#DFFF00' }, { name: 'Fluor Orange', costMultiplier: 1.10, hex: '#FFBF00' },
+            { name: 'Marble', costMultiplier: 1.20, hex: '#F0EFEB' }, { name: 'Metallic Bronze', costMultiplier: 1.20, hex: '#CD7F32' },
             // Transition Color - 20% cheaper
-            { name: 'Transition Color (Random)', costMultiplier: 0.8 },
+            { name: 'Transition Color (Random)', costMultiplier: 0.8, hex: 'linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet)' },
         ]
     },
     { 
@@ -40,12 +40,12 @@ export const MATERIALS: MaterialType[] = [
         costPerGram: 0.0238, 
         density: 1.27,
         colors: [
-            { name: 'Black' }, { name: 'White' }, { name: 'Crystal (Transparent)' }, { name: 'Silver' },
-            { name: 'Grey' }, { name: 'Red' }, { name: 'Blue' },
+            { name: 'Black', hex: '#000000' }, { name: 'White', hex: '#FFFFFF' }, { name: 'Crystal (Transparent)', hex: '#FFFFFF' }, { name: 'Silver', hex: '#C0C0C0' },
+            { name: 'Grey', hex: '#808080' }, { name: 'Red', hex: '#FF0000' }, { name: 'Blue', hex: '#0000FF' },
             // Translucent
-            { name: 'Blue Translucent' }, { name: 'Green Translucent' }, { name: 'Red Translucent' }, { name: 'Yellow Translucent' },
+            { name: 'Blue Translucent', hex: '#6495ED' }, { name: 'Green Translucent', hex: '#90EE90' }, { name: 'Red Translucent', hex: '#F08080' }, { name: 'Yellow Translucent', hex: '#FFFFE0' },
             // Carbon Fiber - 50% more expensive
-            { name: 'Carbon Fiber Black', costMultiplier: 1.50 },
+            { name: 'Carbon Fiber Black', costMultiplier: 1.50, hex: '#3C3C3C' },
         ]
     },
     { 
@@ -53,7 +53,7 @@ export const MATERIALS: MaterialType[] = [
         costPerGram: 0.0224, 
         density: 1.04,
         colors: [
-            { name: 'Black' }, { name: 'White' }, { name: 'Silver' }, { name: 'Grey' }, { name: 'Red' }, { name: 'Blue' }
+            { name: 'Black', hex: '#000000' }, { name: 'White', hex: '#FFFFFF' }, { name: 'Silver', hex: '#C0C0C0' }, { name: 'Grey', hex: '#808080' }, { name: 'Red', hex: '#FF0000' }, { name: 'Blue', hex: '#0000FF' }
         ]
     },
     { 
@@ -61,7 +61,7 @@ export const MATERIALS: MaterialType[] = [
         costPerGram: 0.028, // Generally more expensive than ABS
         density: 1.07,
         colors: [
-            { name: 'Black' }, { name: 'White' }
+            { name: 'Black', hex: '#000000' }, { name: 'White', hex: '#FFFFFF' }
         ]
     },
     { 
@@ -69,8 +69,8 @@ export const MATERIALS: MaterialType[] = [
         costPerGram: 0.028, 
         density: 1.20,
         colors: [
-            { name: 'Apple Green' }, { name: 'Black' }, { name: 'Blue' }, { name: 'Red' }, 
-            { name: 'White' }, { name: 'Transparent/Crystal' }
+            { name: 'Apple Green', hex: '#8DB600' }, { name: 'Black', hex: '#000000' }, { name: 'Blue', hex: '#0000FF' }, { name: 'Red', hex: '#FF0000' }, 
+            { name: 'White', hex: '#FFFFFF' }, { name: 'Transparent/Crystal', hex: '#FFFFFF' }
         ]
     },
      { 
@@ -78,8 +78,8 @@ export const MATERIALS: MaterialType[] = [
         costPerGram: 0.025, // Pricier
         density: 1.24,
         colors: [
-            { name: 'HS Black' }, { name: 'HS White' }, { name: 'HS Red' }, { name: 'HS Blue' },
-            { name: 'HS Green' }, { name: 'HS Yellow' }
+            { name: 'HS Black', hex: '#000000' }, { name: 'HS White', hex: '#FFFFFF' }, { name: 'HS Red', hex: '#FF0000' }, { name: 'HS Blue', hex: '#0000FF' },
+            { name: 'HS Green', hex: '#008000' }, { name: 'HS Yellow', hex: '#FFFF00' }
         ]
     }
 ];
