@@ -6,7 +6,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand, Layers } from "lucide-react";
+import { Move, Scale, Shrink, Expand, Layers, Rotate3d } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import type { Printer } from "@/lib/types";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
+import { Input } from "./ui/input";
 
 interface ModelViewerProps {
   files: File[];
@@ -297,7 +298,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const handleRotationChange = (axis: 'x' | 'y' | 'z', value: number) => {
     if (!selectedObject) return;
 
-    const newRotationValues = { ...rotationValues, [axis]: value };
+    const clampedValue = Math.max(0, Math.min(360, value));
+
+    const newRotationValues = { ...rotationValues, [axis]: clampedValue };
     setRotationValues(newRotationValues);
 
     const euler = new THREE.Euler(
@@ -369,6 +372,38 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   };
   
 
+  const RotationAxisControl = ({ axis }: { axis: 'x' | 'y' | 'z' }) => {
+    const value = rotationValues[axis];
+    
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <Label htmlFor={`rot-${axis}-input`} className="text-xs uppercase w-4 text-center">{axis}:</Label>
+          <Input 
+            id={`rot-${axis}-input`}
+            type="number"
+            className="h-8 w-20"
+            value={value.toFixed(0)}
+            onChange={(e) => handleRotationChange(axis, parseInt(e.target.value) || 0)}
+            onBlur={(e) => handleRotationChange(axis, Math.max(0, Math.min(360, parseInt(e.target.value) || 0)))}
+            min={0}
+            max={360}
+          />
+          <span className="text-xs">°</span>
+        </div>
+        <Slider value={[value]} onValueChange={(v) => handleRotationChange(axis, v[0])} max={360} step={1} />
+        <div className="flex gap-1">
+          {[90, 180, 270].map(angle => (
+            <Button key={angle} size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => handleRotationChange(axis, angle)}>
+              {angle}°
+            </Button>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+
   return (
     <Card className="h-full w-full flex flex-col">
         <CardContent className="p-0 flex-grow relative">
@@ -387,7 +422,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                 </ToggleGroup>
                 
                 {selectedObject && (
-                  <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
+                  <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-4 w-56">
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button size="icon" variant="outline" className="h-8 w-8" onClick={alignToBed}>
@@ -419,23 +454,15 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                       </div>
                     )}
                     
-                    <div className="space-y-2">
+                    <div className="space-y-3">
                         <Label className="flex items-center gap-2 text-xs">
                             <Rotate3d className="h-4 w-4" /> Rotation
                         </Label>
-                        <div className="space-y-1">
-                            <Label htmlFor="rot-x-slider" className="text-xs">X: {rotationValues.x.toFixed(0)}°</Label>
-                            <Slider id="rot-x-slider" min={0} max={360} step={1} value={[rotationValues.x]} onValueChange={(v) => handleRotationChange('x', v[0])} />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="rot-y-slider" className="text-xs">Y: {rotationValues.y.toFixed(0)}°</Label>
-                            <Slider id="rot-y-slider" min={0} max={360} step={1} value={[rotationValues.y]} onValueChange={(v) => handleRotationChange('y', v[0])} />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="rot-z-slider" className="text-xs">Z: {rotationValues.z.toFixed(0)}°</Label>
-                            <Slider id="rot-z-slider" min={0} max={360} step={1} value={[rotationValues.z]} onValueChange={(v) => handleRotationChange('z', v[0])} />
-                        </div>
+                        <RotationAxisControl axis="x" />
+                        <RotationAxisControl axis="y" />
+                        <RotationAxisControl axis="z" />
                     </div>
+
                   </div>
                 )}
               </div>
@@ -445,7 +472,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             {!files.length && (
                 <div className="absolute inset-0 flex items-center justify-center bg-card/80 backdrop-blur-sm pointer-events-none">
                     <div className="text-center text-muted-foreground">
-                        <ZoomIn className="mx-auto h-12 w-12" />
                         <p className="mt-2 font-semibold">Upload model(s) to see them here</p>
                         <p className="text-sm">Use your mouse to rotate, pan, and zoom.</p>
                     </div>

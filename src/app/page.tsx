@@ -2,12 +2,9 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File, Scaling, Languages, HardHat, Timer, Euro, Wrench, CheckCircle, Info, Calculator, Download, AlertCircle, Mail } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, Languages, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail } from "lucide-react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import * as THREE from "three";
-import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
-import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -26,6 +23,7 @@ import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import * as THREE from "three";
 
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
@@ -315,7 +313,7 @@ ${settingsForm.getValues('modelDescription')}
                             <div className="flex flex-col items-center justify-center pt-5 pb-6">
                             {files.length > 0 ? (
                                 <>
-                                <File className="w-8 h-8 mb-3 text-primary"/>
+                                <FileIcon className="w-8 h-8 mb-3 text-primary"/>
                                 <p className="mb-2 text-sm text-foreground"><span className="font-semibold">{files.length} file(s) selected</span></p>
                                 <p className="text-xs text-muted-foreground">Click to add more or drag and drop</p>
                                 </>
