@@ -4,9 +4,10 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages, Star, Crown, Building } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages, Star, Crown, Building, UserCog } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
+import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -18,7 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { PRINTERS, LAYER_HEIGHTS, STANDARD_MATERIALS, ENTERPRISE_MATERIALS } from "@/lib/constants";
+import { PRINTERS, LAYER_HEIGHTS, STANDARD_MATERIALS, ENTERPRISE_MATERIALS, TIER_LIMITS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { CostEstimate, ModelData, SettingsSuggestion, Printer, MaterialType } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
@@ -54,7 +55,7 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
 type PrintCheck = "ok" | "too_large" | "not_checked";
-type SubscriptionTier = "Free" | "Basic" | "Enterprise";
+type SubscriptionTier = "free" | "basic" | "enterprise";
 
 const FlagLU = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#EA2839" d="M0 0h3v1H0z"/><path fill="#fff" d="M0 1h3v1H0z"/><path fill="#00A1DE" d="M0 1h3v.4H0z"/></svg>;
 const FlagGB = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" className="w-5 h-auto mr-2"><clipPath id="a"><path d="M0 0v30h60V0z"/></clipPath><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" strokeWidth="6" clipPath="url(#a)"/><path d="M0 0l60 30m0-30L0 30" stroke="#C8102E" strokeWidth="4" clipPath="url(#a)"/><path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" strokeWidth="6"/></svg>;
@@ -99,7 +100,7 @@ export default function Home() {
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
   const [language, setLanguage] = React.useState<Language>("DE");
-  const [subscriptionTier, setSubscriptionTier] = React.useState<SubscriptionTier>("Free");
+  const [subscriptionTier, setSubscriptionTier] = React.useState<SubscriptionTier>("free");
 
   // 3D Studio State
   const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
@@ -145,7 +146,7 @@ export default function Home() {
   });
   
   const availableMaterials = React.useMemo(() => {
-    if (subscriptionTier === 'Enterprise') {
+    if (subscriptionTier === 'enterprise') {
       return [...STANDARD_MATERIALS, ...ENTERPRISE_MATERIALS];
     }
     return STANDARD_MATERIALS;
@@ -243,7 +244,7 @@ export default function Home() {
   
   React.useEffect(() => {
     const isEnterpriseMaterialSelected = ENTERPRISE_MATERIALS.some(m => m.name === selectedMaterialTypeName);
-    if (subscriptionTier !== 'Enterprise' && isEnterpriseMaterialSelected) {
+    if (subscriptionTier !== 'enterprise' && isEnterpriseMaterialSelected) {
       costForm.setValue('materialTypeName', STANDARD_MATERIALS[0].name);
     }
   }, [subscriptionTier, selectedMaterialTypeName, costForm]);
@@ -427,7 +428,7 @@ ${settingsForm.getValues('modelDescription')}
   };
   
   const handleAutoGenerateCollage = () => {
-    if (subscriptionTier === 'Free') {
+    if (subscriptionTier === 'free') {
         toast({
             title: "Premium Feature",
             description: "Please upgrade to a Basic or Enterprise plan to use this feature.",
@@ -475,16 +476,21 @@ ${settingsForm.getValues('modelDescription')}
           </div>
           <div className="flex items-center gap-2">
             <ToggleGroup type="single" defaultValue={subscriptionTier} value={subscriptionTier} onValueChange={(value: SubscriptionTier) => value && setSubscriptionTier(value)} aria-label="Subscription Tier">
-              <ToggleGroupItem value="Free" aria-label="Free Tier">
-                <Star className="mr-2 h-4 w-4" /> Free
+              <ToggleGroupItem value="free" aria-label="Free Tier">
+                <Star className="mr-2 h-4 w-4" /> {t('tier_free')}
               </ToggleGroupItem>
-              <ToggleGroupItem value="Basic" aria-label="Basic Tier">
-                <Crown className="mr-2 h-4 w-4" /> Basic
+              <ToggleGroupItem value="basic" aria-label="Basic Tier">
+                <Crown className="mr-2 h-4 w-4" /> {t('tier_basic')}
               </ToggleGroupItem>
-              <ToggleGroupItem value="Enterprise" aria-label="Enterprise Tier">
-                <Building className="mr-2 h-4 w-4" /> Enterprise
+              <ToggleGroupItem value="enterprise" aria-label="Enterprise Tier">
+                <Building className="mr-2 h-4 w-4" /> {t('tier_enterprise')}
               </ToggleGroupItem>
             </ToggleGroup>
+            <Link href="/admin" passHref>
+              <Button variant="outline" size="icon" asChild>
+                <a><UserCog className="h-5 w-5" /></a>
+              </Button>
+            </Link>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="icon">
@@ -558,8 +564,9 @@ ${settingsForm.getValues('modelDescription')}
                               </SelectTrigger>
                               <SelectContent>
                                 {PRINTERS.map(printer => (
-                                  <SelectItem key={printer.name} value={printer.name}>
+                                  <SelectItem key={printer.name} value={printer.name} disabled={subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name)}>
                                     {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
+                                    {subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name) && <Badge variant="outline" className="ml-2">{t('tier_enterprise')}</Badge>}
                                   </SelectItem>
                                 ))}
                               </SelectContent>
@@ -568,11 +575,11 @@ ${settingsForm.getValues('modelDescription')}
                           
                           <div className="flex items-center justify-between">
                             <Label htmlFor="file-upload">{t('model_files_label')}</Label>
-                            {subscriptionTier === 'Enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">Multi-Model Upload</Badge>}
+                            {subscriptionTier === 'enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">{t('feature_multi_model')}</Badge>}
                           </div>
 
                           <div>
-                            <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple
+                            <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple={subscriptionTier === 'enterprise'}
                                     onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
                             <label htmlFor="file-upload" 
                                     className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
@@ -644,7 +651,7 @@ ${settingsForm.getValues('modelDescription')}
                                 )}
                                 <div className="flex items-center justify-between text-xs">
                                   <span>{t('ai_analysis_label')}</span>
-                                  {subscriptionTier !== 'Free' ? 
+                                  {subscriptionTier !== 'free' ? 
                                     <Badge variant="outline" className="border-purple-500 text-purple-500">
                                       <Crown className="mr-1 h-3 w-3" />
                                       {t('tier_basic')}
@@ -758,10 +765,10 @@ ${settingsForm.getValues('modelDescription')}
                                                 <SelectGroup>
                                                     <SelectLabel>{t('material_group_enterprise')}</SelectLabel>
                                                     {ENTERPRISE_MATERIALS.map(m => (
-                                                        <SelectItem key={m.name} value={m.name} disabled={subscriptionTier !== 'Enterprise'}>
+                                                        <SelectItem key={m.name} value={m.name} disabled={subscriptionTier !== 'enterprise'}>
                                                             <div className="flex items-center justify-between w-full">
                                                                 <span>{m.name}</span>
-                                                                {subscriptionTier !== 'Enterprise' && <Badge variant="outline" className="ml-2 border-amber-500 text-amber-500">{t('tier_enterprise')}</Badge>}
+                                                                {subscriptionTier !== 'enterprise' && <Badge variant="outline" className="ml-2 border-amber-500 text-amber-500">{t('tier_enterprise')}</Badge>}
                                                             </div>
                                                         </SelectItem>
                                                     ))}
@@ -853,7 +860,7 @@ ${settingsForm.getValues('modelDescription')}
                         <Card>
                             <CardHeader>
                             <CardTitle className="flex items-center justify-between"><div className="flex items-center gap-2"><Wrench className="text-primary" />{t('ai_settings_quote_title')}</div>
-                              {subscriptionTier === 'Enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">PDF Quote</Badge>}
+                              {subscriptionTier === 'enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">{t('feature_pdf_quote')}</Badge>}
                             </CardTitle>
                             <CardDescription>{t('ai_settings_quote_desc')}</CardDescription>
                             </CardHeader>
@@ -903,7 +910,7 @@ ${settingsForm.getValues('modelDescription')}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
               
               <div className="space-y-6">
-                <Card className={cn("bg-gradient-to-br from-primary/10 to-transparent", subscriptionTier === 'Free' && "opacity-60")}>
+                <Card className={cn("bg-gradient-to-br from-primary/10 to-transparent", subscriptionTier === 'free' && "opacity-60")}>
                    <CardHeader>
                     <CardTitle className="flex items-center justify-between">
                       {t('studio_feature1_title')}
@@ -925,10 +932,10 @@ ${settingsForm.getValues('modelDescription')}
                           </>
                         )}
                       </Label>
-                      <Input id="front-image-upload" type="file" accept="image/*" className="hidden" onChange={handleFrontImageUpload} disabled={subscriptionTier === 'Free'}/>
+                      <Input id="front-image-upload" type="file" accept="image/*" className="hidden" onChange={handleFrontImageUpload} disabled={subscriptionTier === 'free'}/>
                   </CardContent>
                   <CardFooter className="flex-col items-start gap-4">
-                    <Button onClick={handleAutoGenerateCollage} disabled={subscriptionTier === 'Free' || !studioFrontImage} className="w-full">
+                    <Button onClick={handleAutoGenerateCollage} disabled={subscriptionTier === 'free' || !studioFrontImage} className="w-full">
                       <Cuboid className="mr-2 h-4 w-4" />
                       {t('studio_generate_grid_button')}
                     </Button>

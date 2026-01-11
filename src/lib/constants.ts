@@ -48,15 +48,10 @@ export const STANDARD_MATERIALS: MaterialType[] = [
 
 export const ENTERPRISE_MATERIALS: MaterialType[] = [
     { 
-        name: "PETG", 
-        costPerGram: 0.0238, 
+        name: "PETG-CF", 
+        costPerGram: 0.035, 
         density: 1.27,
         colors: [
-            { name: 'Black', hex: '#000000' }, { name: 'White', hex: '#FFFFFF' }, { name: 'Crystal (Transparent)', hex: '#FFFFFF' }, { name: 'Silver', hex: '#C0C0C0' },
-            { name: 'Grey', hex: '#808080' }, { name: 'Red', hex: '#FF0000' }, { name: 'Blue', hex: '#0000FF' },
-            // Translucent
-            { name: 'Blue Translucent', hex: '#6495ED' }, { name: 'Green Translucent', hex: '#90EE90' }, { name: 'Red Translucent', hex: '#F08080' }, { name: 'Yellow Translucent', hex: '#FFFFE0' },
-            // Carbon Fiber - 50% more expensive
             { name: 'Carbon Fiber Black', costMultiplier: 1.50, hex: '#3C3C3C' },
         ]
     },
@@ -133,4 +128,21 @@ export const LAYER_HEIGHT_TIME_MULTIPLIER: { [key: number]: number } = {
     0.28: 0.7,
 };
 
+export const TIER_LIMITS = {
+  free: {
+    printers: ["Elegoo Neptune 3 Pro"],
+    cloudStorage: 0,
+    multiModel: false,
+  },
+  basic: {
+    printers: ["Elegoo Neptune 3 Pro"],
+    cloudStorage: 20,
+    multiModel: false,
+  },
+  enterprise: {
+    printers: ["Elegoo Neptune 3 Pro", "Elegoo Neptune 3 Max"],
+    cloudStorage: Infinity,
+    multiModel: true,
+  }
+};
     

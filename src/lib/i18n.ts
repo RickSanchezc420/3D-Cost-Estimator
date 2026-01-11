@@ -1059,7 +1059,7 @@ export const translations = {
     NL: "Door gebruiker verstrekte beschrijving",
   },
 
-  // Subscription Tiers
+  // Subscription Tiers & Features
   tier_free: {
     LU: "Gratis",
     EN: "Free",
@@ -1086,6 +1086,24 @@ export const translations = {
     PT: "Empresarial",
     ES: "Empresa",
     NL: "Enterprise",
+  },
+  feature_pdf_quote: {
+    LU: "PDF Devis",
+    EN: "PDF Quote",
+    DE: "PDF-Angebot",
+    FR: "Devis PDF",
+    PT: "Cotação em PDF",
+    ES: "Presupuesto en PDF",
+    NL: "PDF-offerte",
+  },
+  feature_multi_model: {
+    LU: "Multi-Modell Eroplueden",
+    EN: "Multi-Model Upload",
+    DE: "Multi-Modell-Upload",
+    FR: "Téléchargement multi-modèles",
+    PT: "Upload de vários modelos",
+    ES: "Carga de múltiples modelos",
+    NL: "Multi-model upload",
   },
 
 
