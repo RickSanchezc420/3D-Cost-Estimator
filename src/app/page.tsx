@@ -17,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { PRINTERS } from "@/lib/constants";
+import { PRINTERS, LAYER_HEIGHTS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
@@ -39,6 +39,8 @@ const settingsSchema = z.object({
 
 const costSchema = z.object({
   modelComplexity: z.string().min(1, "Please select model complexity."),
+  layerHeight: z.coerce.number().min(0.01, "Please select a layer height."),
+  infillPercentage: z.coerce.number().min(10, "Please select infill percentage.")
 });
 
 export default function Home() {
@@ -66,7 +68,9 @@ export default function Home() {
   const costForm = useForm<z.infer<typeof costSchema>>({
     resolver: zodResolver(costSchema),
     defaultValues: {
-      modelComplexity: "",
+      modelComplexity: "moderate",
+      layerHeight: 0.16,
+      infillPercentage: 20
     },
   });
 
@@ -209,6 +213,8 @@ export default function Home() {
         volumeCm3: modelData.totalVolumeCm3, 
         modelComplexity: values.modelComplexity,
         printerName: selectedPrinter.name,
+        infillPercentage: values.infillPercentage,
+        layerHeight: values.layerHeight,
       });
       setCostEstimate(result);
     } catch (e) {
@@ -441,7 +447,7 @@ ${settingsForm.getValues('modelDescription')}
                          <div className="font-bold grid grid-cols-2 gap-4">
                             <div>Total Volume:</div>
                             <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
-                            <div>Total Material Needed:</div>
+                            <div>Total Material (shell):</div>
                             <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
                         </div>
                     </CardContent>
@@ -460,13 +466,13 @@ ${settingsForm.getValues('modelDescription')}
                     </CardHeader>
                     <Form {...costForm}>
                         <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
-                        <CardContent>
+                        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <FormField
                             control={costForm.control}
                             name="modelComplexity"
                             render={({ field }) => (
                                 <FormItem>
-                                <FormLabel>Model Complexity</FormLabel>
+                                <FormLabel>Model Complexity / Supports</FormLabel>
                                 <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
                                     <FormControl>
                                     <SelectTrigger>
@@ -474,14 +480,62 @@ ${settingsForm.getValues('modelDescription')}
                                     </SelectTrigger>
                                     </FormControl>
                                     <SelectContent>
-                                    <SelectItem value="simple">Simple (Basic shapes, low detail)</SelectItem>
-                                    <SelectItem value="moderate">Moderate (Some details, medium complexity)</SelectItem>
-                                    <SelectItem value="complex">Complex (Intricate details, high complexity)</SelectItem>
+                                    <SelectItem value="simple">Simple (e.g. basic shapes, few supports)</SelectItem>
+                                    <SelectItem value="moderate">Moderate (e.g. some details, some supports)</SelectItem>
+                                    <SelectItem value="complex">Complex (e.g. intricate details, many supports)</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <FormMessage />
                                 </FormItem>
                             )}
+                            />
+                            <FormField
+                              control={costForm.control}
+                              name="layerHeight"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Layer Height / Quality</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                    <FormControl>
+                                      <SelectTrigger>
+                                        <SelectValue placeholder="Select print quality" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {LAYER_HEIGHTS.map(lh => (
+                                        <SelectItem key={lh.value} value={String(lh.value)}>
+                                          {lh.label}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <FormField
+                              control={costForm.control}
+                              name="infillPercentage"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Infill Density</FormLabel>
+                                  <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                    <FormControl>
+                                      <SelectTrigger>
+                                        <SelectValue placeholder="Select infill density" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
+                                        <SelectItem key={p} value={String(p)}>
+                                          {p}%
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
                             />
                         </CardContent>
                         <CardFooter className="flex flex-col items-start gap-4">

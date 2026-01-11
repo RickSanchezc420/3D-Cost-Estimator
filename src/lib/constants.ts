@@ -19,8 +19,31 @@ export const PRINTERS: Printer[] = [
   },
 ];
 
-// Default constants, now derived from printers
-export const COST_BASE_FEE = PRINTERS[0].costBaseFee;
-export const COST_PER_GRAM_PLA = PRINTERS[0].costPerGramPLA;
-export const MACHINE_TIME_COST_PER_HOUR = PRINTERS[0].machineTimeCostPerHour;
-export const DENSITY_PLA = PRINTERS[0].densityPLA;
+export const LAYER_HEIGHTS = [
+    { value: 0.08, label: '0.08mm SUPERDETAIL' },
+    { value: 0.10, label: '0.10mm HIGHDETAIL' },
+    { value: 0.12, label: '0.12mm DETAIL' },
+    { value: 0.16, label: '0.16mm OPTIMAL' },
+    { value: 0.20, label: '0.20mm NORMAL' },
+    { value: 0.24, label: '0.24mm DRAFT' },
+    { value: 0.28, label: '0.28mm SUPERDRAFT' },
+];
+
+// Rough multiplier for how much extra material infill adds relative to complexity
+// A simple cube's infill is less than a complex organic shape's infill for the same volume
+export const INFILL_DENSITY_MULTIPLIER: { [key: string]: number } = {
+    simple: 0.5,
+    moderate: 0.75,
+    complex: 1.0,
+};
+
+// Rough multiplier for how layer height affects print time
+export const LAYER_HEIGHT_TIME_MULTIPLIER: { [key: number]: number } = {
+    0.08: 2.5,
+    0.10: 2.0,
+    0.12: 1.7,
+    0.16: 1.3,
+    0.20: 1.0,
+    0.24: 0.8,
+    0.28: 0.7,
+};

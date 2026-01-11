@@ -3,12 +3,14 @@
 import { estimatePrintTime } from "@/ai/flows/estimate-print-time";
 import { suggestOptimalSettings } from "@/ai/flows/suggest-optimal-settings";
 import type { CostEstimate, SettingsSuggestion } from "@/lib/types";
-import { PRINTERS } from "@/lib/constants";
+import { PRINTERS, INFILL_DENSITY_MULTIPLIER, LAYER_HEIGHT_TIME_MULTIPLIER } from "@/lib/constants";
 
 type CostEstimateInput = {
     volumeCm3: number;
     modelComplexity: string;
     printerName: string;
+    infillPercentage: number;
+    layerHeight: number;
 };
 
 export async function estimateCostAction(input: CostEstimateInput): Promise<CostEstimate> {
@@ -17,13 +19,24 @@ export async function estimateCostAction(input: CostEstimateInput): Promise<Cost
         throw new Error(`Printer ${input.printerName} not found.`);
     }
 
-    const { estimatedPrintTimeHours } = await estimatePrintTime({
+    const { estimatedPrintTimeHours: basePrintTime } = await estimatePrintTime({
         modelComplexity: input.modelComplexity,
         volumeCm3: input.volumeCm3,
     });
     
-    const materialGrams = input.volumeCm3 * printer.densityPLA;
+    // Adjust material for infill
+    const infillMultiplier = 1 + (input.infillPercentage / 100) * (INFILL_DENSITY_MULTIPLIER[input.modelComplexity] || 1);
+    const materialGrams = input.volumeCm3 * printer.densityPLA * infillMultiplier;
     const materialCost = materialGrams * printer.costPerGramPLA;
+
+    // Adjust time for layer height and complexity (for supports)
+    const layerHeightMultiplier = LAYER_HEIGHT_TIME_MULTIPLIER[input.layerHeight] || 1;
+    let complexityMultiplier = 1;
+    if (input.modelComplexity === 'moderate') complexityMultiplier = 1.25;
+    if (input.modelComplexity === 'complex') complexityMultiplier = 1.5;
+    
+    const estimatedPrintTimeHours = basePrintTime * layerHeightMultiplier * complexityMultiplier;
+
     const machineTimeCost = estimatedPrintTimeHours * printer.machineTimeCostPerHour;
     const totalCost = printer.costBaseFee + materialCost + machineTimeCost;
 
