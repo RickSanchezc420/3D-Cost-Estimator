@@ -320,7 +320,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     }
 
     setAppState("loading_model");
-    const promises = newFiles.map(file => new Promise<{geometry?: THREE.BufferGeometry, object?: THREE.Group, file: File}>((resolve, reject) => {
+    const promises = newFiles.map(file => new Promise<{geometry?: THREE.BufferGeometry, object3d?: THREE.Object3D, file: File}>((resolve, reject) => {
       const fileURL = URL.createObjectURL(file);
       const fileExt = file.name.toLowerCase().split('.').pop();
       let loader: STLLoader | OBJLoader | ThreeMFLoader;
@@ -341,13 +341,12 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
       }
       
       loader.load(fileURL, 
-        (geometryOrObject) => {
+        (result) => {
           URL.revokeObjectURL(fileURL);
-          if (fileExt === '3mf') {
-             resolve({object: geometryOrObject as THREE.Group, file})
-          } else {
-            const geometry = geometryOrObject instanceof THREE.BufferGeometry ? geometryOrObject : (geometryOrObject as THREE.Group).children[0].geometry;
-            resolve({geometry, file});
+          if (result instanceof THREE.BufferGeometry) { // STL
+            resolve({ geometry: result, file });
+          } else { // OBJ or 3MF
+            resolve({ object3d: result, file });
           }
         }, 
         undefined, 
@@ -361,31 +360,46 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
 
     Promise.all(promises).then(loadedData => {
       const newObjects: THREE.Mesh[] = [];
-      loadedData.forEach(({geometry, object, file}) => {
-        const material = new THREE.MeshStandardMaterial({ color: DEFAULT_COLOR, metalness: 0.1, roughness: 0.5 });
+      loadedData.forEach(({geometry, object3d, file}) => {
+        const material = new THREE.MeshStandardMaterial({ color: DEFAULT_COLOR, metalness: 0.1, roughness: 0.5, side: THREE.DoubleSide });
         let mesh: THREE.Mesh;
 
-        if (object) { // From 3MFLoader
-            // 3MF files can contain multiple meshes, we'll traverse and combine them
-            const group = new THREE.Group();
-            object.traverse((child) => {
-                if ((child as THREE.Mesh).isMesh) {
-                    const childMesh = child as THREE.Mesh;
-                    childMesh.material = material;
-                    // We don't add to group, but use its geometry to create a single mesh
-                }
-            });
-            // For simplicity, let's just take the first mesh for now
-            const firstMesh = object.children.find(c => (c as THREE.Mesh).isMesh) as THREE.Mesh;
-            if (firstMesh) {
-              mesh = firstMesh;
-              mesh.geometry.center();
-            } else {
-              return;
-            }
-        } else if(geometry) { // From STL/OBJ
+        if (geometry) { // From STL
           geometry.center(); 
           mesh = new THREE.Mesh(geometry, material);
+        } else if (object3d) { // From OBJ or 3MF
+          const group = new THREE.Group();
+          object3d.traverse((child) => {
+              if ((child as THREE.Mesh).isMesh) {
+                  const childMesh = child as THREE.Mesh;
+                  childMesh.material = material;
+                  group.add(childMesh.clone());
+              }
+          });
+          
+          // To make it behave like a single object, we merge geometries.
+          // This is a simplification. For complex models, keeping them separate might be better.
+          const geometries = group.children.map(c => (c as THREE.Mesh).geometry);
+          if (geometries.length > 0) {
+            // NOTE: This will lose individual mesh transforms within the 3MF.
+            // A more complex solution would be to handle groups, but for volume calc, this is fine.
+            const mergedGeometry = new THREE.BufferGeometry();
+            const positions = [];
+            for (const geom of geometries) {
+              const posAttr = geom.toNonIndexed().getAttribute('position');
+              for(let i=0; i<posAttr.count; i++) {
+                const vec = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+                positions.push(vec.x, vec.y, vec.z);
+              }
+            }
+            if(positions.length > 0) {
+              mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            }
+            mergedGeometry.center();
+            mesh = new THREE.Mesh(mergedGeometry, material);
+          } else {
+            return;
+          }
         } else {
           return;
         }
@@ -613,3 +627,5 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     </Card>
   );
 };
+
+    
