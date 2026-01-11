@@ -16,20 +16,20 @@ export const MATERIALS: MaterialType[] = [
             { name: 'Yellow', hex: '#FFFF00' },
             // Military - same price
             { name: 'Army Green', hex: '#4B5320' },
-             // Silk - 15% more expensive
-            { name: 'Silk Aluminum', costMultiplier: 1.15, hex: '#A9A9A9' }, { name: 'Silk Blue', costMultiplier: 1.15, hex: '#4169E1' },
-            { name: 'Silk Fuchsia', costMultiplier: 1.15, hex: '#E567A3' }, { name: 'Silk Gold', costMultiplier: 1.15, hex: '#DAA520' },
-            { name: 'Silk Gold Rose', costMultiplier: 1.15, hex: '#B76E79' }, { name: 'Silk Graphite', costMultiplier: 1.15, hex: '#4C4E52' },
-            { name: 'Silk Green', costMultiplier: 1.15, hex: '#3CB371' }, { name: 'Silk Green Mint', costMultiplier: 1.15, hex: '#98FF98' },
-            { name: 'Silk Peach', costMultiplier: 1.15, hex: '#FFDAB9' }, { name: 'Silk Purple', costMultiplier: 1.15, hex: '#9370DB' },
-            { name: 'Silk Red', costMultiplier: 1.15, hex: '#C41E3A' }, { name: 'Silk Sand', costMultiplier: 1.15, hex: '#C2B280' },
-            { name: 'Silk White Pearl', costMultiplier: 1.15, hex: '#F5F5DC' },
+             // Silk - 20% more expensive
+            { name: 'Silk Aluminum', costMultiplier: 1.20, hex: '#A9A9A9' }, { name: 'Silk Blue', costMultiplier: 1.20, hex: '#4169E1' },
+            { name: 'Silk Fuchsia', costMultiplier: 1.20, hex: '#E567A3' }, { name: 'Silk Gold', costMultiplier: 1.20, hex: '#DAA520' },
+            { name: 'Silk Gold Rose', costMultiplier: 1.20, hex: '#B76E79' }, { name: 'Silk Graphite', costMultiplier: 1.20, hex: '#4C4E52' },
+            { name: 'Silk Green', costMultiplier: 1.20, hex: '#3CB371' }, { name: 'Silk Green Mint', costMultiplier: 1.20, hex: '#98FF98' },
+            { name: 'Silk Peach', costMultiplier: 1.20, hex: '#FFDAB9' }, { name: 'Silk Purple', costMultiplier: 1.20, hex: '#9370DB' },
+            { name: 'Silk Red', costMultiplier: 1.20, hex: '#C41E3A' }, { name: 'Silk Sand', costMultiplier: 1.20, hex: '#C2B280' },
+            { name: 'Silk White Pearl', costMultiplier: 1.20, hex: '#F5F5DC' },
             // Space (Glitter) - 10% more expensive
             { name: 'Bright Black', costMultiplier: 1.10, hex: '#1C1C1C' }, { name: 'Bright Blue', costMultiplier: 1.10, hex: '#00BFFF' },
             { name: 'Bright Gold', costMultiplier: 1.10, hex: '#F0E68C' }, { name: 'Bright Green', costMultiplier: 1.10, hex: '#00FF7F' },
             { name: 'Bright Red', costMultiplier: 1.10, hex: '#FF4500' }, { name: 'Bright Silver', costMultiplier: 1.10, hex: '#DCDCDC' },
              // Special - cost varies
-            { name: 'Firefly (Glow)', costMultiplier: 1.25, hex: '#DFFF00' }, { name: 'Fluor Orange', costMultiplier: 1.10, hex: '#FFBF00' },
+            { name: 'Firefly (Glow)', costMultiplier: 1.20, hex: '#DFFF00' }, { name: 'Fluor Orange', costMultiplier: 1.10, hex: '#FFBF00' },
             { name: 'Marble', costMultiplier: 1.20, hex: '#F0EFEB' }, { name: 'Metallic Bronze', costMultiplier: 1.20, hex: '#CD7F32' },
             // Transition Color - 20% cheaper
             { name: 'Transition Color (Random)', costMultiplier: 0.8, hex: 'linear-gradient(45deg, red, orange, yellow, green, blue, indigo, violet)' },
