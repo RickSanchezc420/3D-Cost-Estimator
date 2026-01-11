@@ -788,24 +788,23 @@ ${settingsForm.getValues('modelDescription')}
                   </CardHeader>
                   <CardContent className="space-y-4 text-sm text-muted-foreground">
                     <div>
-                      <h3 className="font-semibold text-foreground">Vorbereitung</h3>
-                      <p>Platziere dein Objekt auf einem neutralen, einfarbigen Untergrund (z.B. ein weißes Blatt Papier). Sorge für helles, gleichmäßiges Licht ohne harte Schatten.</p>
-                    </div>
-                     <div>
-                      <h3 className="font-semibold text-foreground">Option A: Einzel-Upload</h3>
-                      <p>Lade für jeden der 9 markierten Winkel ein separates Foto hoch. Dies gibt dir die maximale Kontrolle über das Ergebnis.</p>
+                        <h3 className="font-semibold text-foreground">Vorbereitung</h3>
+                        <p>Nutze einen einfarbigen Hintergrund für dein Foto, um die besten Ergebnisse zu erzielen.</p>
                     </div>
                     <div>
-                      <h3 className="font-semibold text-foreground">Option B: Collage-Upload (mit KI)</h3>
-                       <ol className="list-decimal list-inside space-y-1 mt-2">
-                        <li>Gehe zu einer KI wie Gemini und lade dein Front-Foto hoch.</li>
-                        <li>Nutze folgenden Prompt: "Analysiere dieses Objekt und erstelle eine 3x3 Collage (Grid). Das Raster soll 9 Bilder enthalten: Front, Right-Front (45°), Right-Side (90°), Right-Back (135°), Back, Left-Back, Left-Side, Left-Front und Top. Achte auf absolute Konsistenz in Farbe und Form."</li>
-                        <li>Lade die generierte Collage herunter und lade sie hier im Reiter "Collage-Upload" hoch.</li>
-                       </ol>
+                        <h3 className="font-semibold text-foreground">Schritt 1: Lade dein Frontbild hoch oder erstelle eine Collage.</h3>
+                         <p>Du kannst entweder für jeden Winkel ein Bild manuell hochladen (Modus: Einzel-Upload) oder eine von einer KI erstellte Collage verwenden (Modus: Collage-Upload).</p>
                     </div>
-                     <div>
-                      <h3 className="font-semibold text-foreground">Letzter Schritt: 3D Modell generieren</h3>
-                      <p>Wenn alle Bilder bereit sind, drücke auf "3D Modell generieren". Die Berechnung dauert je nach Komplexität ca. 2 bis 5 Minuten.</p>
+                    <div>
+                        <h3 className="font-semibold text-foreground">Schritt 2 (Optional): Der Weg zur perfekten Collage</h3>
+                        <p>Kopiere den folgenden Prompt und füge ihn in eine KI wie Gemini ein, um eine hochwertige Collage zu erstellen:</p>
+                        <code className="block w-full text-xs bg-secondary p-2 rounded-md my-2 text-foreground">
+                        Erstelle aus diesem Bild eine 3x3 Collage mit 9 Ansichten (Front, Back, Sides, Top, 45°). Achte auf identische Farben und Formen in jedem Rasterfeld.
+                        </code>
+                    </div>
+                    <div>
+                        <h3 className="font-semibold text-foreground">Schritt 3: Generiere dein Modell</h3>
+                        <p>Lade deine Collage (oder deine Einzelbilder) hoch und klicke auf "Generate 3D Model".</p>
                     </div>
                   </CardContent>
                 </Card>
@@ -919,5 +918,3 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
-
-    
