@@ -101,7 +101,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm.setValue]);
+  }, [selectedMaterialType]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
@@ -350,7 +350,8 @@ ${settingsForm.getValues('modelDescription')}
             objectsRef.current
         );
     }
-  }, [selectedPrinter, onModelUpdate, modelData, costForm]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPrinter]);
   
 
   return (
