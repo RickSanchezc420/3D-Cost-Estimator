@@ -26,11 +26,51 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const mountRef = React.useRef<HTMLDivElement>(null);
   const [transformMode, setTransformMode] = React.useState<"translate" | "rotate" | "scale">("translate");
   const sceneRef = React.useRef<THREE.Scene | null>(null);
+  const cameraRef = React.useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
   const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>({ orbit: null!, transforms: [] });
   const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
   const [scaleValue, setScaleValue] = React.useState(100);
   const [isCtrlPressed, setIsCtrlPressed] = React.useState(false);
+  const raycaster = React.useRef(new THREE.Raycaster());
+
+  const setSelectedObject = React.useCallback((index: number | null) => {
+    const selectedColor = new THREE.Color(0x22c55e); // green-500
+    const defaultColor = new THREE.Color(0x0ea5e9); // blue-500
+  
+    objectsRef.current.forEach((mesh, i) => {
+      const material = mesh.material as THREE.MeshStandardMaterial;
+      if (index === i) {
+        material.color.set(selectedColor);
+      } else {
+        material.color.set(defaultColor);
+      }
+    });
+
+    controlsRef.current.transforms.forEach((tc, i) => {
+      if (index === i) {
+        tc.visible = true;
+        tc.setMode(transformMode);
+        if (transformMode === 'rotate') {
+            tc.setRotationSnap(THREE.MathUtils.degToRad(45));
+        } else {
+            tc.setRotationSnap(null);
+        }
+      } else {
+        tc.visible = false;
+      }
+    });
+    
+    if (index !== null) {
+      const selectedObject = objectsRef.current[index];
+      if (selectedObject) {
+          setScaleValue(Math.round(selectedObject.scale.x * 100));
+      }
+    }
+
+    setSelectedObjectIndex(index);
+  }, [transformMode]);
 
   // Effect for initialization and cleanup
   React.useEffect(() => {
@@ -46,11 +86,13 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     // Camera
     const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 2000);
     camera.position.set(0, 150, 250);
+    cameraRef.current = camera;
 
     // Renderer
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
     renderer.setPixelRatio(window.devicePixelRatio);
+    rendererRef.current = renderer;
     currentMount.appendChild(renderer.domElement);
 
     // Controls
@@ -78,39 +120,34 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
     // Handle resize
     const handleResize = () => {
-      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
+      if (!rendererRef.current || !cameraRef.current || !mountRef.current) return;
+      cameraRef.current.aspect = mountRef.current.clientWidth / mountRef.current.clientHeight;
+      cameraRef.current.updateProjectionMatrix();
+      rendererRef.current.setSize(mountRef.current.clientWidth, mountRef.current.clientHeight);
     };
     window.addEventListener('resize', handleResize);
-
-    const raycaster = new THREE.Raycaster();
-    const mouse = new THREE.Vector2();
-
+    
     const onPointerDown = (event: PointerEvent) => {
-        if (!renderer.domElement.parentElement) return;
+        if (!renderer.domElement.parentElement || !cameraRef.current) return;
 
         const activeTransform = controlsRef.current.transforms.find(tc => tc.dragging);
         if (activeTransform) {
             return;
         }
-        
+
         const rect = renderer.domElement.getBoundingClientRect();
+        const mouse = new THREE.Vector2();
         mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
         mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
-        raycaster.setFromCamera(mouse, camera);
+        raycaster.current.setFromCamera(mouse, cameraRef.current);
 
-        const intersects = raycaster.intersectObjects(objectsRef.current, false);
+        const intersects = raycaster.current.intersectObjects(objectsRef.current, false);
 
         if (intersects.length > 0) {
             const objectIndex = intersects[0].object.userData.index;
-            setSelectedObjectIndex(objectIndex);
-            const selectedObject = objectsRef.current[objectIndex];
-            if(selectedObject) {
-              setScaleValue(Math.round(selectedObject.scale.x * 100));
-            }
+            setSelectedObject(objectIndex);
         } else {
-            setSelectedObjectIndex(null);
+            setSelectedObject(null);
         }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -133,7 +170,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      if (renderer.domElement) {
+        renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      }
       controlsRef.current.transforms.forEach(tc => {
         tc.dispose();
         scene.remove(tc);
@@ -145,7 +184,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       }
       orbitControls.dispose();
     };
-  }, []);
+  }, [setSelectedObject]);
 
   React.useEffect(() => {
     const orbit = controlsRef.current.orbit;
@@ -190,7 +229,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
   // Effect for loading models
   React.useEffect(() => {
-    if (!sceneRef.current || !mountRef.current) return;
+    if (!sceneRef.current || !mountRef.current || !cameraRef.current) return;
     const scene = sceneRef.current;
     const { orbit } = controlsRef.current;
     
@@ -202,7 +241,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     controlsRef.current.transforms = [];
     objectsRef.current.forEach(obj => scene.remove(obj));
     objectsRef.current = [];
-    setSelectedObjectIndex(null);
+    setSelectedObject(null);
 
     if (files.length > 0) {
       setAppState("loading_model");
@@ -246,7 +285,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           scene.add(mesh);
           objectsRef.current.push(mesh);
           
-          const transformControls = new TransformControls(orbit.object, mountRef.current!);
+          const transformControls = new TransformControls(cameraRef.current!, mountRef.current!);
           transformControls.attach(mesh);
           transformControls.addEventListener('dragging-changed', (event) => {
             orbit.enabled = !event.value;
@@ -269,32 +308,12 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         onModelError(err);
       });
     }
-  }, [files, printer, onModelError, onModelLoad, setAppState]);
+  }, [files, printer, onModelError, onModelLoad, setAppState, setSelectedObject]);
 
-  // Effect for managing transform controls visibility and mode
+  // Effect for managing transform controls visibility and mode based on selection
   React.useEffect(() => {
-    const selectedColor = new THREE.Color(0x22c55e); // green-500
-    const defaultColor = new THREE.Color(0x0ea5e9); // blue-500
-
-    controlsRef.current.transforms.forEach((tc, index) => {
-        const mesh = objectsRef.current[index];
-        if (mesh) { // Ensure mesh exists
-            if (index === selectedObjectIndex) {
-                tc.visible = true;
-                tc.setMode(transformMode);
-                (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
-                if (transformMode === 'rotate') {
-                    tc.setRotationSnap(THREE.MathUtils.degToRad(45));
-                } else {
-                    tc.setRotationSnap(null);
-                }
-            } else {
-                tc.visible = false;
-                (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
-            }
-        }
-    });
-  }, [selectedObjectIndex, transformMode]);
+    setSelectedObject(selectedObjectIndex);
+  }, [selectedObjectIndex, transformMode, setSelectedObject]);
 
 
   // Effect for handling scaling from the slider
