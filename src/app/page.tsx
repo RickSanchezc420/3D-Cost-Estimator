@@ -3,7 +3,7 @@
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,7 @@ import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
 import { PRINTERS, LAYER_HEIGHTS, MATERIALS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
-import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
+import type { CostEstimate, ModelData, SettingsSuggestion, Printer, MaterialType } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -39,7 +39,8 @@ const costSchema = z.object({
   modelComplexity: z.string().min(1, "Please select model complexity."),
   layerHeight: z.coerce.number().min(0.01, "Please select a layer height."),
   infillPercentage: z.coerce.number().min(10, "Please select infill percentage."),
-  materialName: z.string().min(1, "Please select a material."),
+  materialTypeName: z.string().min(1, "Please select a material."),
+  materialColorName: z.string().min(1, "Please select a color/type."),
 });
 
 export default function Home() {
@@ -68,9 +69,27 @@ export default function Home() {
       modelComplexity: "moderate",
       layerHeight: 0.16,
       infillPercentage: 20,
-      materialName: "PLA+",
+      materialTypeName: "PLA+",
+      materialColorName: "Black",
     },
   });
+  
+  const selectedMaterialTypeName = useWatch({
+    control: costForm.control,
+    name: "materialTypeName",
+  });
+
+  const selectedMaterialType = React.useMemo(() => {
+    return MATERIALS.find(m => m.name === selectedMaterialTypeName);
+  }, [selectedMaterialTypeName]);
+
+  // When material type changes, reset color selection
+  React.useEffect(() => {
+    if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
+      costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
+    }
+  }, [selectedMaterialType, costForm]);
+
 
   const handleFileChange = (newFiles: FileList | null) => {
     if (newFiles && newFiles.length > 0) {
@@ -214,7 +233,8 @@ export default function Home() {
         printerName: selectedPrinter.name,
         infillPercentage: values.infillPercentage,
         layerHeight: values.layerHeight,
-        materialName: values.materialName,
+        materialTypeName: values.materialTypeName,
+        materialColorName: values.materialColorName,
       });
       setCostEstimate(result);
     } catch (e) {
@@ -232,7 +252,7 @@ export default function Home() {
       const result = await suggestSettingsAction({
           ...values,
           printerType: selectedPrinter.name,
-          printingMaterial: costForm.getValues("materialName"),
+          printingMaterial: costForm.getValues("materialTypeName"),
       });
       setSettingsSuggestion(result);
     } catch (e) {
@@ -262,7 +282,7 @@ I would like to request a quote for the following 3D print job:
 ---
 Printer & Material:
 - ${selectedPrinter.name}
-- Material: ${costForm.getValues("materialName")}
+- Material: ${costForm.getValues("materialTypeName")} (${costForm.getValues("materialColorName")})
 
 ---
 Models (${files.length}):
@@ -302,6 +322,11 @@ ${settingsForm.getValues('modelDescription')}
   // When selected printer changes, we need to update model data based on new default material
   React.useEffect(() => {
     if(modelData) {
+        // Find a valid material in the new printer that matches the old selection, or default
+        const currentMaterialName = costForm.getValues("materialTypeName");
+        const newMaterial = selectedPrinter.materials.find(m => m.name === currentMaterialName) || selectedPrinter.materials[0];
+        costForm.setValue("materialTypeName", newMaterial.name);
+
         onModelUpdate(
             objectsRef.current.map(o => o.geometry), 
             objectsRef.current
@@ -531,7 +556,7 @@ ${settingsForm.getValues('modelDescription')}
                             />
                              <FormField
                               control={costForm.control}
-                              name="materialName"
+                              name="materialTypeName"
                               render={({ field }) => (
                                 <FormItem>
                                   <FormLabel>Printing Material</FormLabel>
@@ -545,6 +570,30 @@ ${settingsForm.getValues('modelDescription')}
                                       {selectedPrinter.materials.map(m => (
                                         <SelectItem key={m.name} value={m.name}>
                                           {m.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                             <FormField
+                              control={costForm.control}
+                              name="materialColorName"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Color / Type</FormLabel>
+                                  <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
+                                    <FormControl>
+                                      <SelectTrigger>
+                                        <SelectValue placeholder="Select color or type" />
+                                      </SelectTrigger>
+                                    </FormControl>
+                                    <SelectContent>
+                                      {selectedMaterialType?.colors.map(c => (
+                                        <SelectItem key={c.name} value={c.name}>
+                                          {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
                                         </SelectItem>
                                       ))}
                                     </SelectContent>

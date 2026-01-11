@@ -1,7 +1,14 @@
-export type Material = {
+export type MaterialColor = {
   name: string;
-  costPerGram: number; // in EUR
+  // A multiplier to the base material cost. 1.0 is standard, 1.1 is 10% more expensive.
+  costMultiplier?: number; 
+};
+
+export type MaterialType = {
+  name: string;
+  costPerGram: number; // in EUR, base cost
   density: number; // in g/cm³
+  colors: MaterialColor[];
 };
 
 export type Printer = {
@@ -13,7 +20,7 @@ export type Printer = {
   };
   costBaseFee: number;
   machineTimeCostPerHour: number;
-  materials: Material[];
+  materials: MaterialType[];
 };
 
 export type ModelInfo = {

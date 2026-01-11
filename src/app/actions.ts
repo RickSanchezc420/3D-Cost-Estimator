@@ -11,7 +11,8 @@ type CostEstimateInput = {
     printerName: string;
     infillPercentage: number;
     layerHeight: number;
-    materialName: string;
+    materialTypeName: string;
+    materialColorName: string;
 };
 
 export async function estimateCostAction(input: CostEstimateInput): Promise<CostEstimate> {
@@ -20,9 +21,14 @@ export async function estimateCostAction(input: CostEstimateInput): Promise<Cost
         throw new Error(`Printer ${input.printerName} not found.`);
     }
 
-    const material = printer.materials.find(m => m.name === input.materialName);
-    if (!material) {
-        throw new Error(`Material ${input.materialName} not found for this printer.`);
+    const materialType = printer.materials.find(m => m.name === input.materialTypeName);
+    if (!materialType) {
+        throw new Error(`Material type ${input.materialTypeName} not found for this printer.`);
+    }
+    
+    const materialColor = materialType.colors.find(c => c.name === input.materialColorName);
+    if (!materialColor) {
+        throw new Error(`Material color ${input.materialColorName} not found for this material type.`);
     }
 
     const { estimatedPrintTimeHours: basePrintTime } = await estimatePrintTime({
@@ -32,8 +38,11 @@ export async function estimateCostAction(input: CostEstimateInput): Promise<Cost
     
     // Adjust material for infill
     const infillMultiplier = 1 + (input.infillPercentage / 100) * (INFILL_DENSITY_MULTIPLIER[input.modelComplexity] || 1);
-    const materialGrams = input.volumeCm3 * material.density * infillMultiplier;
-    const materialCost = materialGrams * material.costPerGram;
+    const materialGrams = input.volumeCm3 * materialType.density * infillMultiplier;
+    
+    // Apply color/type specific cost multiplier
+    const finalCostPerGram = materialType.costPerGram * (materialColor.costMultiplier || 1.0);
+    const materialCost = materialGrams * finalCostPerGram;
 
     // Adjust time for layer height and complexity (for supports)
     const layerHeightMultiplier = LAYER_HEIGHT_TIME_MULTIPLIER[input.layerHeight] || 1;
