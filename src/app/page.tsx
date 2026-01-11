@@ -4,7 +4,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon, Grid3x3, Languages, Star } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
@@ -30,6 +30,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { translations, type Language, type TranslationKey } from "@/lib/i18n";
+import { Badge } from "@/components/ui/badge";
 
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
@@ -44,86 +45,8 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
   ),
 });
 
-const GeneratedModelViewer = () => {
-  const mountRef = React.useRef<HTMLDivElement>(null);
-  const rendererRef = React.useRef<THREE.WebGLRenderer | null>(null);
-
-  React.useEffect(() => {
-    if (!mountRef.current) return;
-
-    const currentMount = mountRef.current;
-
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111827); 
-
-    const camera = new THREE.PerspectiveCamera(75, currentMount.clientWidth / currentMount.clientHeight, 0.1, 1000);
-    camera.position.z = 5;
-
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
-    rendererRef.current = renderer;
-    currentMount.appendChild(renderer.domElement);
-    
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.enableDamping = true;
-
-    const geometry = new THREE.BoxGeometry(2, 2, 2);
-    const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.2, roughness: 0.6 });
-    const cube = new THREE.Mesh(geometry, material);
-    cube.name = "placeholder_cube";
-    scene.add(cube);
-    
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
-    scene.add(ambientLight);
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight.position.set(5, 5, 5);
-    scene.add(directionalLight);
-
-    let animationFrameId: number;
-
-    const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
-      cube.rotation.x += 0.005;
-      cube.rotation.y += 0.005;
-      controls.update();
-      renderer.render(scene, camera);
-    };
-
-    animate();
-    
-     const handleResize = () => {
-      if (!renderer || !camera || !currentMount) return;
-      camera.aspect = currentMount.clientWidth / currentMount.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(currentMount.clientWidth, currentMount.clientHeight);
-    };
-    window.addEventListener('resize', handleResize);
-
-    return () => {
-      window.removeEventListener('resize', handleResize);
-      cancelAnimationFrame(animationFrameId);
-      if (currentMount && renderer.domElement) {
-          try {
-            currentMount.removeChild(renderer.domElement);
-          } catch (e) {
-            console.warn("Could not remove renderer dom element", e)
-          }
-      }
-      geometry.dispose();
-      material.dispose();
-      renderer.dispose();
-    };
-  }, []);
-
-  return <div ref={mountRef} className="h-full w-full rounded-lg" />;
-};
-
-
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
 type PrintCheck = "ok" | "too_large" | "not_checked";
-type StudioState = "idle" | "analyzing" | "generating_views" | "generating_model" | "complete";
-type StudioMode = "single" | "collage";
-
 
 const FlagLU = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#EA2839" d="M0 0h3v1H0z"/><path fill="#fff" d="M0 1h3v1H0z"/><path fill="#00A1DE" d="M0 1h3v.4H0z"/></svg>;
 const FlagGB = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" className="w-5 h-auto mr-2"><clipPath id="a"><path d="M0 0v30h60V0z"/></clipPath><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" strokeWidth="6" clipPath="url(#a)"/><path d="M0 0l60 30m0-30L0 30" stroke="#C8102E" strokeWidth="4" clipPath="url(#a)"/><path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" strokeWidth="6"/></svg>;
@@ -142,18 +65,6 @@ const LANGUAGE_MAP: Record<Language, { label: string; flag: React.ComponentType 
     "ES": { label: "Español", flag: FlagES },
     "NL": { label: "Nederlands", flag: FlagNL },
 };
-
-const ANGLES: {id: string; labelKey: TranslationKey}[] = [
-    {id: "left_45", labelKey: "angle_left_45"},
-    {id: "top", labelKey: "angle_top"},
-    {id: "right_45", labelKey: "angle_right_45"},
-    {id: "left_90", labelKey: "angle_left_90"},
-    {id: "front", labelKey: "angle_front"},
-    {id: "right_90", labelKey: "angle_right_90"},
-    {id: "left_135", labelKey: "angle_left_135"},
-    {id: "back", labelKey: "angle_back"},
-    {id: "right_135", labelKey: "angle_right_135"},
-];
 
 const settingsSchema = z.object({
   modelDescription: z.string().min(10, "Please provide a more detailed description."),
@@ -182,10 +93,7 @@ export default function Home() {
   const [language, setLanguage] = React.useState<Language>("LU");
 
   // 3D Studio State
-  const [studioState, setStudioState] = React.useState<StudioState>("idle");
-  const [studioProgress, setStudioProgress] = React.useState(0);
-  const [studioMode, setStudioMode] = React.useState<StudioMode>("single");
-  const [studioImages, setStudioImages] = React.useState<Record<string, string | null>>(Object.fromEntries(ANGLES.map(a => [a.id, null])));
+  const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
   const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
   
   const t = React.useCallback((key: TranslationKey, ...args: (string | number)[]) => {
@@ -297,7 +205,7 @@ export default function Home() {
       setError(t('error_process_geometry'));
       setAppState("error");
     }
-  }, [selectedPrinter, costForm, t]);
+  }, [selectedPrinter, t, costForm]);
 
   React.useEffect(() => {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
@@ -465,12 +373,12 @@ ${settingsForm.getValues('modelDescription')}
     });
   };
 
-  const handleStudioImageUpload = (e: React.ChangeEvent<HTMLInputElement>, angle: string) => {
+  const handleFrontImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       const reader = new FileReader();
       reader.onload = (loadEvent) => {
-        setStudioImages(prev => ({...prev, [angle]: loadEvent.target?.result as string}));
+        setStudioFrontImage(loadEvent.target?.result as string);
       };
       reader.readAsDataURL(file);
     }
@@ -487,33 +395,15 @@ ${settingsForm.getValues('modelDescription')}
     }
   };
 
-  const handleGenerate3DModel = () => {
-    const hasData = studioMode === 'single' ? Object.values(studioImages).some(img => img !== null) : !!studioCollage;
-    if (!hasData) {
-      toast({ title: t('toast_upload_at_least_one_image'), variant: "destructive" });
-      return;
-    }
-    setStudioState("analyzing");
-    setStudioProgress(10);
-
-    setTimeout(() => {
-      setStudioState("generating_views");
-      setStudioProgress(40);
-    }, 2000);
-    setTimeout(() => {
-      setStudioState("generating_model");
-      setStudioProgress(70);
-    }, 5000);
-    setTimeout(() => {
-      setStudioState("complete");
-      setStudioProgress(100);
-      toast({ title: t('toast_model_generated_title'), description: t('toast_model_generated_desc') });
-    }, 10000);
-  };
-
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
+
+  const copyToClipboard = (text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      toast({title: "Prompt kopéiert!", description: "De Prompt gouf an den Tëschespäicher kopéiert."})
+    });
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
@@ -906,131 +796,103 @@ ${settingsForm.getValues('modelDescription')}
             </div>
           </TabsContent>
           <TabsContent value="3d-studio">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
-              {/* Instructions and Controls */}
-              <div className="lg:col-span-1 space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
+              
+              <div className="space-y-6">
+                <Card className="bg-gradient-to-br from-primary/10 to-transparent">
+                   <CardHeader>
+                    <CardTitle className="flex items-center justify-between">
+                      Funktion 1: Automatesch Generatioun
+                      <Badge variant="outline" className="text-primary border-primary">
+                        <Star className="mr-1 h-3 w-3" />
+                        Premium
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription>Lued ee Bild erop, an de Rescht gëtt automatesch fir Iech generéiert.</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                      <Label htmlFor="front-image-upload" className="w-full h-48 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center relative">
+                        {studioFrontImage ? (
+                          <img src={studioFrontImage} alt="Front-Vue" className="object-contain w-full h-full rounded-lg" />
+                        ) : (
+                          <>
+                            <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
+                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">Klickt fir d'Front-Vue eropzelueden</span></p>
+                          </>
+                        )}
+                      </Label>
+                      <Input id="front-image-upload" type="file" accept="image/*" className="hidden" onChange={handleFrontImageUpload} />
+                  </CardContent>
+                  <CardFooter>
+                    <Button disabled className="w-full">
+                      <Cuboid className="mr-2 h-4 w-4" />
+                      Generéier 3x3 Gitter (Premium Feature)
+                    </Button>
+                  </CardFooter>
+                </Card>
+
                 <Card>
                   <CardHeader>
-                    <CardTitle>{t('studio_instructions_title')}</CardTitle>
+                    <CardTitle>Funktion 2: Manuell Anleitung (Gratis)</CardTitle>
+                    <CardDescription>Benotzt dës Uleedung fir Äert 3x3 Gitter mat engem externen Tool wéi Gemini ze erstellen, an et dann op Meshy.ai eropzelueden.</CardDescription>
                   </CardHeader>
-                  <CardContent className="space-y-4 text-sm text-muted-foreground">
+                  <CardContent className="space-y-4">
+                     <Label htmlFor="collage-upload" className="w-full h-48 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center">
+                        {studioCollage ? (
+                          <img src={studioCollage} alt="Eropgeluede Collage" className="object-contain w-full h-full rounded-lg" />
+                        ) : (
+                          <>
+                            <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
+                            <p className="mb-2 text-muted-foreground"><span className="font-semibold">Klickt fir d'Collage eropzelueden</span></p>
+                            <p className="text-xs text-muted-foreground">Lued hei d'3x3 Collage erop, déi Dir mat Gemini erstallt hutt.</p>
+                          </>
+                        )}
+                      </Label>
+                      <Input id="collage-upload" type="file" accept="image/*" className="hidden" onChange={handleCollageUpload} />
+                      <Button asChild variant="outline" className="w-full">
+                        <a href="https://meshy.ai" target="_blank" rel="noopener noreferrer">Géi op Meshy.ai an lued d'Collage erop</a>
+                      </Button>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Idiotensécher Schrëtt-fir-Schrëtt-Uleedung</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-6 text-sm text-muted-foreground">
+                    <p>Mir notzen <a href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gemini</a> als Äert "KI-Fotostudio", fir aus engem eenzege Foto eng perfekt Virlag fir Äert 3D-Modell ze maachen.</p>
+                    
                     <div>
-                        <h3 className="font-semibold text-foreground">{t('studio_instructions_preparation_title')}</h3>
-                        <p>{t('studio_instructions_preparation_desc')}</p>
+                        <h3 className="font-semibold text-foreground mb-2">Teil 1: D' "DNA-Rezept" (JSON) erstellen</h3>
+                        <ol className="list-decimal list-inside space-y-2">
+                          <li>Öffnet Gemini an Ärem Browser.</li>
+                          <li>Lued Äert Foto erop (am beschten d'Front-Vue).</li>
+                          <li>Kopéiert exakt dësen Text (Prompt) an d'Noriichtefeld:
+                             <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard("Analysiere dieses Bild ganz genau. Erstelle mir daraus ein JSON-Rezept für eine 3D-Rekonstruktion. Ich brauche Beschreibungen für 9 Ansichten: Vorne, Rechts-45°, Rechts-90°, Rechts-135°, Hinten, Links-135°, Links-90°, Links-45° und Oben. Achte darauf, dass Farben, Details und Material in allen Beschreibungen exakt gleich bleiben. Gib NUR das JSON-Format aus, keinen anderen Text.")}>
+                              <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{"Analysiere dieses Bild ganz genau. Erstelle mir daraus ein JSON-Rezept für eine 3D-Rekonstruktion. Ich brauche Beschreibungen für 9 Ansichten: Vorne, Rechts-45°, Rechts-90°, Rechts-135°, Hinten, Links-135°, Links-90°, Links-45° und Oben. Achte darauf, dass Farben, Details und Material in allen Beschreibungen exakt gleich bleiben. Gib NUR das JSON-Format aus, keinen anderen Text."}</pre>
+                            </Button>
+                          </li>
+                          <li>Schéckt of. Gemini gëtt Iech e Code-Block zréck. Kopéiert dëse ganzen Block.</li>
+                        </ol>
                     </div>
+
                     <div>
-                        <h3 className="font-semibold text-foreground">{t('studio_instructions_step1_title')}</h3>
-                         <p>{t('studio_instructions_step1_desc')}</p>
-                    </div>
-                    <div>
-                        <h3 className="font-semibold text-foreground">{t('studio_instructions_step2_title')}</h3>
-                        <p>{t('studio_instructions_step2_desc')}</p>
-                        <code className="block w-full text-xs bg-secondary p-2 rounded-md my-2 text-foreground">
-                        {t('studio_instructions_gemini_prompt')}
-                        </code>
-                    </div>
-                    <div>
-                        <h3 className="font-semibold text-foreground">{t('studio_instructions_step3_title')}</h3>
-                        <p>{t('studio_instructions_step3_desc')}</p>
+                        <h3 className="font-semibold text-foreground mb-2">Teil 2: D' 3x3 Collage erstellen</h3>
+                         <ol className="list-decimal list-inside space-y-2">
+                          <li>Bleift am selwechte Chat mat Gemini.</li>
+                          <li>Kopéiert dësen zweeten Prompt an d'Noriichtefeld:
+                            <Button variant="ghost" size="sm" className="w-full justify-start text-left h-auto mt-2" onClick={() => copyToClipboard("Nutze jetzt das oben erstellte JSON-Rezept als strikte Vorgabe. Erstelle mir mir daraus EIN EINZIGES Bild, das eine 3x3 Collage (ein Gitter) zeigt. In diesem Gitter müssen alle 9 Ansichten des Objekts zu sehen sein: Obere Reihe: Vorne, Rechts-45°, Rechts-90° Mittlere Reihe: Rechts-135°, Hinten, Links-135° Untere Reihe: Links-90°, Links-45°, Oben WICHTIG: Das Objekt muss in jedem der 9 Bilder absolut gleich aussehen (gleiche Farbe, gleiche Form). Erstelle das Bild jetzt.")}>
+                               <pre className="text-xs bg-secondary p-2 rounded-md block w-full whitespace-pre-wrap font-code">{"Nutze jetzt das oben erstellte JSON-Rezept als strikte Vorgabe. Erstelle mir daraus EIN EINZIGES Bild, das eine 3x3 Collage (ein Gitter) zeigt. In diesem Gitter müssen alle 9 Ansichten des Objekts zu sehen sein: Obere Reihe: Vorne, Rechts-45°, Rechts-90° Mittlere Reihe: Rechts-135°, Hinten, Links-135° Untere Reihe: Links-90°, Links-45°, Oben WICHTIG: Das Objekt muss in jedem der 9 Bilder absolut gleich aussehen (gleiche Farbe, gleiche Form). Erstelle das Bild jetzt."}</pre>
+                            </Button>
+                          </li>
+                           <li>Waart. Gemini generéiert elo d'Bild.</li>
+                           <li>Lued d'fäerdeg Collage hei an der App am Feld "Funktion 2" erop.</li>
+                        </ol>
                     </div>
                   </CardContent>
                 </Card>
-
-                {studioState !== "idle" && (
-                   <Card>
-                     <CardHeader>
-                       <CardTitle>{t('studio_progress_title')}</CardTitle>
-                     </CardHeader>
-                     <CardContent className="space-y-4">
-                        <Progress value={studioProgress} />
-                        <p className="text-center text-muted-foreground font-medium">
-                          {studioState === 'analyzing' && t('studio_progress_analyzing')}
-                          {studioState === 'generating_views' && t('studio_progress_generating_views')}
-                          {studioState === 'generating_model' && t('studio_progress_creating_model')}
-                          {studioState === 'complete' && t('studio_progress_complete')}
-                        </p>
-                     </CardContent>
-                   </Card>
-                )}
-
-                <Button onClick={handleGenerate3DModel} size="lg" className="w-full" disabled={(studioMode === 'single' && !Object.values(studioImages).some(Boolean)) || (studioMode === 'collage' && !studioCollage) || (studioState !== 'idle' && studioState !== 'complete')}>
-                  { (studioState !== 'idle' && studioState !== 'complete') ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Cuboid className="mr-2 h-4 w-4" /> }
-                  {t('generate_3d_model_button')}
-                </Button>
-              </div>
-
-              {/* Image Grid & 3D Viewer */}
-              <div className="lg:col-span-2">
-                {studioState !== 'complete' ? (
-                  <Tabs defaultValue="single" onValueChange={(v) => setStudioMode(v as StudioMode)} className="w-full">
-                    <TabsList className="grid w-full grid-cols-2">
-                       <TabsTrigger value="single"><ImageIcon className="mr-2"/>{t('studio_tab_single_upload')}</TabsTrigger>
-                       <TabsTrigger value="collage"><Grid3x3 className="mr-2"/>{t('studio_tab_collage_upload')}</TabsTrigger>
-                    </TabsList>
-                    <TabsContent value="single" className="mt-4">
-                       <Card>
-                        <CardHeader>
-                          <CardTitle>{t('studio_image_views_title')}</CardTitle>
-                          <CardDescription>{t('studio_image_views_desc')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                          <div className="grid grid-cols-3 gap-2 md:gap-4">
-                            {ANGLES.map(({id, labelKey}) => (
-                              <div key={id} className="aspect-square bg-secondary rounded-lg flex flex-col items-center justify-center relative group">
-                                <Label htmlFor={`studio-upload-${id}`} className="absolute inset-0 cursor-pointer rounded-lg hover:bg-black/40 transition-colors flex items-center justify-center">
-                                  {!studioImages[id] && <UploadCloud className="h-8 w-8 text-muted-foreground group-hover:text-primary-foreground transition-colors" />}
-                                </Label>
-                                <Input id={`studio-upload-${id}`} type="file" accept="image/*" className="hidden" onChange={(e) => handleStudioImageUpload(e, id)} />
-                                
-                                {studioImages[id] ? (
-                                  <img src={studioImages[id] as string} alt={`${t(labelKey)} view`} className="object-cover w-full h-full rounded-lg" />
-                                ) : (
-                                  <ImageIcon className="h-10 w-10 text-muted-foreground/50" />
-                                )}
-                                 <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
-                                    {t(labelKey)}
-                                 </div>
-                              </div>
-                            ))}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </TabsContent>
-                    <TabsContent value="collage" className="mt-4">
-                      <Card>
-                        <CardHeader>
-                          <CardTitle>{t('studio_collage_upload_title')}</CardTitle>
-                          <CardDescription>{t('studio_collage_upload_desc')}</CardDescription>
-                        </CardHeader>
-                        <CardContent>
-                          <div className="aspect-video w-full">
-                             <Label htmlFor="collage-upload" className="w-full h-full border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors flex flex-col items-center justify-center">
-                              {studioCollage ? (
-                                <img src={studioCollage} alt={t('studio_uploaded_collage_alt')} className="object-contain w-full h-full rounded-lg" />
-                              ) : (
-                                <>
-                                  <Download className="w-12 h-12 mb-3 text-muted-foreground"/>
-                                  <p className="mb-2 text-muted-foreground"><span className="font-semibold">{t('click_to_upload')}</span> {t('or_drag_and_drop')}</p>
-                                  <p className="text-xs text-muted-foreground">{t('studio_collage_upload_hint')}</p>
-                                </>
-                              )}
-                            </Label>
-                            <Input id="collage-upload" type="file" accept="image/*" className="hidden" onChange={handleCollageUpload} />
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </TabsContent>
-                  </Tabs>
-                ) : (
-                  <Card className="h-[70vh]">
-                     <CardHeader>
-                      <CardTitle>{t('studio_generated_model_title')}</CardTitle>
-                    </CardHeader>
-                    <CardContent className="h-[calc(100%-4rem)]">
-                       <GeneratedModelViewer />
-                    </CardContent>
-                  </Card>
-                )}
               </div>
             </div>
           </TabsContent>
