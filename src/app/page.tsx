@@ -112,7 +112,7 @@ export default function Home() {
     }
   };
 
-  const onModelUpdate = (geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
+  const onModelUpdate = React.useCallback((geometries: THREE.BufferGeometry[], objects: THREE.Mesh[]) => {
     setAppState("processing_model");
     try {
       if (geometries.length === 0) {
@@ -181,7 +181,7 @@ export default function Home() {
       setError("Could not process model geometry. One of the models might be corrupted or not watertight.");
       setAppState("error");
     }
-  };
+  }, [selectedPrinter]);
 
   const handleDragEvents = (e: React.DragEvent) => {
     e.preventDefault();
@@ -333,7 +333,7 @@ ${settingsForm.getValues('modelDescription')}
         );
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPrinter]);
+  }, [selectedPrinter, onModelUpdate]);
   
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
 
