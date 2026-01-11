@@ -101,7 +101,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm]);
+  }, [selectedMaterialType, costForm.setValue]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
