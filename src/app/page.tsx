@@ -197,8 +197,7 @@ export default function Home() {
       setError("Could not process model geometry. One of the models might be corrupted or not watertight.");
       setAppState("error");
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPrinter, costForm.getValues("materialTypeName")]);
+  }, [selectedPrinter, costForm]);
 
   const handleDragEvents = (e: React.DragEvent) => {
     e.preventDefault();
