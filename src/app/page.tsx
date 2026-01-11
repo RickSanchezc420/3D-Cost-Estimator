@@ -674,8 +674,8 @@ ${settingsForm.getValues('modelDescription')}
                                 </FormItem>
                                 )} />
                             </CardContent>
-                            <CardFooter className="flex flex-col items-start gap-4">
-                              <div className="flex flex-wrap gap-2">
+                            <CardFooter className="flex flex-col sm:flex-row items-start gap-4">
+                              <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
                                 <Button type="submit" variant="secondary" disabled={isProcessing}>
                                     {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
                                     Suggest Settings
@@ -686,7 +686,7 @@ ${settingsForm.getValues('modelDescription')}
                                 </Button>
                               </div>
                             {settingsSuggestion && (
-                                <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm">
+                                <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm mt-4 sm:mt-0">
                                     <h3 className="font-bold mb-2">Recommended Settings:</h3>
                                     <p className="flex justify-between"><span>Layer Height:</span> <span>{settingsSuggestion.layerHeight} mm</span></p>
                                     <p className="flex justify-between"><span>Infill Density:</span> <span>{settingsSuggestion.infillDensity}%</span></p>
@@ -705,4 +705,5 @@ ${settingsForm.getValues('modelDescription')}
       </main>
     </div>
   );
-}
+
+    
