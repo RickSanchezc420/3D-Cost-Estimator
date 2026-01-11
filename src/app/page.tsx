@@ -3,7 +3,7 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle, Cuboid, Image as ImageIcon } from "lucide-react";
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 
@@ -25,6 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import * as THREE from "three";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
   ssr: false,
@@ -41,6 +43,7 @@ const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod =
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
 type PrintCheck = "ok" | "too_large" | "not_checked";
+type StudioState = "idle" | "analyzing" | "generating_views" | "generating_model" | "complete";
 
 const settingsSchema = z.object({
   modelDescription: z.string().min(10, "Please provide a more detailed description."),
@@ -66,6 +69,11 @@ export default function Home() {
   const [error, setError] = React.useState<string | null>(null);
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
+
+  // 3D Studio State
+  const [studioState, setStudioState] = React.useState<StudioState>("idle");
+  const [studioProgress, setStudioProgress] = React.useState(0);
+  const [studioMainImage, setStudioMainImage] = React.useState<string | null>(null);
   
   const settingsForm = useForm<z.infer<typeof settingsSchema>>({
     resolver: zodResolver(settingsSchema),
@@ -101,7 +109,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType]);
+  }, [selectedMaterialType, costForm.setValue]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
@@ -333,26 +341,45 @@ ${settingsForm.getValues('modelDescription')}
     });
   };
 
+  const handleStudioImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      const reader = new FileReader();
+      reader.onload = (loadEvent) => {
+        setStudioMainImage(loadEvent.target?.result as string);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleGenerate3DModel = () => {
+    if (!studioMainImage) {
+      toast({ title: "Please upload an image first.", variant: "destructive" });
+      return;
+    }
+    setStudioState("analyzing");
+    setStudioProgress(10);
+
+    // Simulate AI analysis and generation
+    setTimeout(() => {
+      setStudioState("generating_views");
+      setStudioProgress(40);
+    }, 2000);
+    setTimeout(() => {
+      setStudioState("generating_model");
+      setStudioProgress(70);
+    }, 5000);
+    setTimeout(() => {
+      setStudioState("complete");
+      setStudioProgress(100);
+      toast({ title: "3D Model Generated!", description: "Your model is ready to be viewed." });
+    }, 10000);
+  };
+
+
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
-
-  // When selected printer changes, we need to update model data based on new default material
-  React.useEffect(() => {
-    if(modelData) {
-        // Find a valid material in the new printer that matches the old selection, or default
-        const currentMaterialName = costForm.getValues("materialTypeName");
-        const newMaterial = selectedPrinter.materials.find(m => m.name === currentMaterialName) || selectedPrinter.materials[0];
-        costForm.setValue("materialTypeName", newMaterial.name);
-
-        onModelUpdate(
-            objectsRef.current.map(o => o.geometry), 
-            objectsRef.current
-        );
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPrinter]);
-  
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
@@ -360,7 +387,7 @@ ${settingsForm.getValues('modelDescription')}
             <Logo className="h-12 w-12 text-primary" />
             <div>
               <h1 className="text-3xl font-headline font-bold text-primary-foreground/90">CheopsPrintCost</h1>
-              <p className="text-muted-foreground">3D Print Cost Estimator</p>
+              <p className="text-muted-foreground">3D Print Cost Estimator & 3D Studio</p>
             </div>
         </header>
 
@@ -379,346 +406,457 @@ ${settingsForm.getValues('modelDescription')}
             </div>
           </div>
         )}
-        
-        <div className="h-[60vh] w-full">
-           <ModelViewer 
-              files={files} 
-              objectsRef={objectsRef}
-              onFilesUpdate={setFiles}
-              onModelUpdate={onModelUpdate} 
-              onModelError={(e) => { setError(e); setAppState("error"); }} 
-              setAppState={setAppState}
-              printer={selectedPrinter}
-            />
-        </div>
-        
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-            <div className="flex flex-col gap-8">
-                {/* File Upload & Printer Selection */}
-                <Card>
-                    <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                        <UploadCloud className="text-primary" />
-                        Upload & Configure
-                    </CardTitle>
-                    <CardDescription>Upload your .STL or .OBJ file(s) and select your printer.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                      <div>
-                        <Label htmlFor="printer-select">Printer</Label>
-                        <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
-                          <SelectTrigger id="printer-select">
-                            <SelectValue placeholder="Select a printer" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {PRINTERS.map(printer => (
-                              <SelectItem key={printer.name} value={printer.name}>
-                                {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
 
-                      <div>
-                        <Label htmlFor="file-upload">Model Files</Label>
-                        <Input id="file-upload" type="file" accept=".stl,.obj" className="hidden" multiple
-                                onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
-                        <label htmlFor="file-upload" 
-                                className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
-                                            isProcessing ? "cursor-not-allowed opacity-50" : "")}>
-                            <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
-                                <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
-                            </div>
-                        </label>
-                      </div>
-
-                       {files.length > 0 && (
-                          <div className="space-y-2">
-                              <Label>Loaded Models</Label>
-                              <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
-                                  {files.map((file, index) => (
-                                      <div key={index} className="flex items-center justify-between text-sm p-1 bg-secondary/20 rounded-sm">
-                                          <p className="truncate flex items-center gap-2">
-                                            <FileIcon className="h-4 w-4" />
-                                            {file.name}
-                                          </p>
-                                      </div>
-                                  ))}
-                              </div>
-                          </div>
-                      )}
-
-                    </CardContent>
-                </Card>
-                
-                {error && (
-                    <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertTitle>Error</AlertTitle>
-                    <AlertDescription>{error}</AlertDescription>
-                    </Alert>
-                )}
-
-                {/* Model Data */}
-                {modelData && appState === 'ready' && (
-                    <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                        <Info className="text-primary" />
-                        Model Information
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid grid-cols-1 gap-4 text-sm">
-                        {printCheck === 'too_large' && modelData.dimensions && (
-                            <Alert variant="destructive">
-                                <XCircle className="h-4 w-4" />
-                                <AlertTitle>Model Too Large</AlertTitle>
-                                <AlertDescription>
-                                    The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm). Please scale it down or remove items.
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                        {printCheck === 'ok' && (
-                            <Alert>
-                                <CheckCircle className="h-4 w-4" />
-                                <AlertTitle>Ready to Print</AlertTitle>
-                                <AlertDescription>
-                                    The model fits within the selected printer's build volume.
-                                </AlertDescription>
-                            </Alert>
-                        )}
-
-                        {modelData.modelInfos.map((info, index) => (
-                          <div key={index} className="p-2 rounded-md bg-secondary/20">
-                            <p className="font-semibold truncate">{info.name}</p>
-                            <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
-                              <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/> Volume:</div>
-                              <div>{info.volume.toFixed(2)} cm³</div>
-                              <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material (shell):</div>
-                              <div>{info.materialGrams.toFixed(2)} g</div>
-                            </div>
-                          </div>
-                        ))}
-                         <Separator />
-                         <div className="font-bold grid grid-cols-2 gap-4">
-                            <div>Total Volume:</div>
-                            <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
-                            <div>Total Material (shell):</div>
-                            <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
-                        </div>
-                    </CardContent>
-                    </Card>
-                )}
+        <Tabs defaultValue="cost-estimator" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="cost-estimator">Cost Estimator</TabsTrigger>
+            <TabsTrigger value="3d-studio">3D Studio</TabsTrigger>
+          </TabsList>
+          <TabsContent value="cost-estimator">
+            <div className="h-[60vh] w-full mt-8">
+              <ModelViewer 
+                  files={files} 
+                  objectsRef={objectsRef}
+                  onFilesUpdate={setFiles}
+                  onModelUpdate={onModelUpdate} 
+                  onModelError={(e) => { setError(e); setAppState("error"); }} 
+                  setAppState={setAppState}
+                  printer={selectedPrinter}
+                />
             </div>
-            <div className="flex flex-col gap-8">
-                 {/* Cost Estimator */}
-                {modelData && appState !== 'loading_model' && appState !== 'processing_model' && (
-                    <Card>
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                        <Calculator className="text-primary" />
-                        Cost Estimator
-                        </CardTitle>
-                    </CardHeader>
-                    <Form {...costForm}>
-                        <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
-                        <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            <FormField
-                            control={costForm.control}
-                            name="modelComplexity"
-                            render={({ field }) => (
-                                <FormItem>
-                                <FormLabel>Model Complexity / Supports</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                    <FormControl>
-                                    <SelectTrigger>
-                                        <SelectValue placeholder="Select the complexity of your model(s)" />
-                                    </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                    <SelectItem value="simple">Simple (e.g. basic shapes, few supports)</SelectItem>
-                                    <SelectItem value="moderate">Moderate (e.g. some details, some supports)</SelectItem>
-                                    <SelectItem value="complex">Complex (e.g. intricate details, many supports)</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <FormMessage />
-                                </FormItem>
-                            )}
-                            />
-                            <FormField
-                              control={costForm.control}
-                              name="layerHeight"
-                              render={({ field }) => (
-                                <FormItem>
-                                  <FormLabel>Layer Height / Quality</FormLabel>
-                                  <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                    <FormControl>
-                                      <SelectTrigger>
-                                        <SelectValue placeholder="Select print quality" />
-                                      </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                      {LAYER_HEIGHTS.map(lh => (
-                                        <SelectItem key={lh.value} value={String(lh.value)}>
-                                          {lh.label}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-                             <FormField
-                              control={costForm.control}
-                              name="materialTypeName"
-                              render={({ field }) => (
-                                <FormItem>
-                                  <FormLabel>Printing Material</FormLabel>
-                                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                    <FormControl>
-                                      <SelectTrigger>
-                                        <SelectValue placeholder="Select a material" />
-                                      </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                      {selectedPrinter.materials.map(m => (
-                                        <SelectItem key={m.name} value={m.name}>
-                                          {m.name}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-                             <FormField
-                              control={costForm.control}
-                              name="materialColorName"
-                              render={({ field }) => (
-                                <FormItem>
-                                  <FormLabel>Color / Type</FormLabel>
-                                  <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
-                                    <FormControl>
-                                      <SelectTrigger>
-                                        <SelectValue placeholder="Select color or type" />
-                                      </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                      {selectedMaterialType?.colors.map(c => (
-                                        <SelectItem key={c.name} value={c.name}>
-                                          <div className="flex items-center gap-2">
-                                            <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
-                                            {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
-                                          </div>
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-                            <FormField
-                              control={costForm.control}
-                              name="infillPercentage"
-                              render={({ field }) => (
-                                <FormItem>
-                                  <FormLabel>Infill Density</FormLabel>
-                                  <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                    <FormControl>
-                                      <SelectTrigger>
-                                        <SelectValue placeholder="Select infill density" />
-                                      </SelectTrigger>
-                                    </FormControl>
-                                    <SelectContent>
-                                      {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
-                                        <SelectItem key={p} value={String(p)}>
-                                          {p}%
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FormMessage />
-                                </FormItem>
-                              )}
-                            />
-                           
-                        </CardContent>
-                        <CardFooter className="flex flex-col items-start gap-4">
-                            <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
-                                {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
-                                Estimate Cost
-                            </Button>
-                            {costEstimate && (
-                            <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
-                                <h3 className="font-bold text-lg">Estimated Cost: {formatCurrency(costEstimate.totalCost)}</h3>
-                                <Separator />
-                                <div className="space-y-2 text-sm">
-                                    <p className="flex justify-between"><span>Base Fee:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
-                                    <p className="flex justify-between"><span>Material Cost ({costEstimate.materialGrams.toFixed(2)}g):</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
-                                    <p className="flex justify-between"><span>Machine Time ({costEstimate.printTimeHours.toFixed(2)}h):</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
-                                </div>
-                                
-                            </div>
-                            )}
-                        </CardFooter>
-                        </form>
-                    </Form>
-                    </Card>
-                )}
-
-                {/* AI Settings Suggester & Quote Request */}
-                {modelData && costEstimate && (
+            
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mt-8">
+                <div className="flex flex-col gap-8">
+                    {/* File Upload & Printer Selection */}
                     <Card>
                         <CardHeader>
-                        <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" /> AI Optimal Settings & Quote</CardTitle>
-                        <CardDescription>Get AI-powered suggestions and send the quote request.</CardDescription>
+                        <CardTitle className="flex items-center gap-2">
+                            <UploadCloud className="text-primary" />
+                            Upload & Configure
+                        </CardTitle>
+                        <CardDescription>Upload your .STL or .OBJ file(s) and select your printer.</CardDescription>
                         </CardHeader>
-                        <Form {...settingsForm}>
-                        <form onSubmit={settingsForm.handleSubmit(onSettingsSubmit)}>
-                            <CardContent className="space-y-4">
-                            <FormField control={settingsForm.control} name="modelDescription" render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Model Description</FormLabel>
-                                    <FormControl>
-                                    <Textarea placeholder="e.g., A detailed miniature for tabletop gaming, needs high accuracy." {...field} />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                                )} />
-                            </CardContent>
-                            <CardFooter className="flex flex-col sm:flex-row items-start gap-4">
-                              <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
-                                <Button type="submit" variant="secondary" disabled={isProcessing}>
-                                    {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
-                                    Suggest Settings
-                                </Button>
-                                <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
-                                    <Mail className="mr-2 h-4 w-4" />
-                                    Request Quote
-                                </Button>
-                              </div>
-                            {settingsSuggestion && (
-                                <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm mt-4 sm:mt-0">
-                                    <h3 className="font-bold mb-2">Recommended Settings:</h3>
-                                    <p className="flex justify-between"><span>Layer Height:</span> <span>{settingsSuggestion.layerHeight} mm</span></p>
-                                    <p className="flex justify-between"><span>Infill Density:</span> <span>{settingsSuggestion.infillDensity}%</span></p>
-                                    <p className="flex justify-between"><span>Print Speed:</span> <span>{settingsSuggestion.printSpeed} mm/s</span></p>
-                                    <p className="flex justify-between"><span>Supports:</span> <span>{settingsSuggestion.supportMaterial ? 'Yes' : 'No'}</span></p>
-                                    {settingsSuggestion.otherRecommendations && <p><strong>Other:</strong> {settingsSuggestion.otherRecommendations}</p>}
+                        <CardContent className="space-y-4">
+                          <div>
+                            <Label htmlFor="printer-select">Printer</Label>
+                            <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
+                              <SelectTrigger id="printer-select">
+                                <SelectValue placeholder="Select a printer" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {PRINTERS.map(printer => (
+                                  <SelectItem key={printer.name} value={printer.name}>
+                                    {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+
+                          <div>
+                            <Label htmlFor="file-upload">Model Files</Label>
+                            <Input id="file-upload" type="file" accept=".stl,.obj" className="hidden" multiple
+                                    onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
+                            <label htmlFor="file-upload" 
+                                    className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
+                                                isProcessing ? "cursor-not-allowed opacity-50" : "")}>
+                                <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                                    <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
+                                    <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">Click to upload</span> or drag and drop</p>
                                 </div>
-                            )}
-                            </CardFooter>
-                        </form>
-                        </Form>
+                            </label>
+                          </div>
+
+                           {files.length > 0 && (
+                              <div className="space-y-2">
+                                  <Label>Loaded Models</Label>
+                                  <div className="max-h-32 overflow-y-auto space-y-1 rounded-md border p-2">
+                                      {files.map((file, index) => (
+                                          <div key={index} className="flex items-center justify-between text-sm p-1 bg-secondary/20 rounded-sm">
+                                              <p className="truncate flex items-center gap-2">
+                                                <FileIcon className="h-4 w-4" />
+                                                {file.name}
+                                              </p>
+                                          </div>
+                                      ))}
+                                  </div>
+                              </div>
+                          )}
+
+                        </CardContent>
                     </Card>
-                )}
+                    
+                    {error && (
+                        <Alert variant="destructive">
+                        <AlertCircle className="h-4 w-4" />
+                        <AlertTitle>Error</AlertTitle>
+                        <AlertDescription>{error}</AlertDescription>
+                        </Alert>
+                    )}
+
+                    {/* Model Data */}
+                    {modelData && appState === 'ready' && (
+                        <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                            <Info className="text-primary" />
+                            Model Information
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 gap-4 text-sm">
+                            {printCheck === 'too_large' && modelData.dimensions && (
+                                <Alert variant="destructive">
+                                    <XCircle className="h-4 w-4" />
+                                    <AlertTitle>Model Too Large</AlertTitle>
+                                    <AlertDescription>
+                                        The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm). Please scale it down or remove items.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+                            {printCheck === 'ok' && (
+                                <Alert>
+                                    <CheckCircle className="h-4 w-4" />
+                                    <AlertTitle>Ready to Print</AlertTitle>
+                                    <AlertDescription>
+                                        The model fits within the selected printer's build volume.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
+
+                            {modelData.modelInfos.map((info, index) => (
+                              <div key={index} className="p-2 rounded-md bg-secondary/20">
+                                <p className="font-semibold truncate">{info.name}</p>
+                                <div className="grid grid-cols-2 gap-x-4 gap-y-1 mt-1 text-muted-foreground">
+                                  <div className="flex items-center gap-2"><Scaling className="h-4 w-4"/> Volume:</div>
+                                  <div>{info.volume.toFixed(2)} cm³</div>
+                                  <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material (shell):</div>
+                                  <div>{info.materialGrams.toFixed(2)} g</div>
+                                </div>
+                              </div>
+                            ))}
+                             <Separator />
+                             <div className="font-bold grid grid-cols-2 gap-4">
+                                <div>Total Volume:</div>
+                                <div>{modelData.totalVolumeCm3.toFixed(2)} cm³</div>
+                                <div>Total Material (shell):</div>
+                                <div>{modelData.totalMaterialGrams.toFixed(2)} g</div>
+                            </div>
+                        </CardContent>
+                        </Card>
+                    )}
+                </div>
+                <div className="flex flex-col gap-8">
+                     {/* Cost Estimator */}
+                    {modelData && appState !== 'loading_model' && appState !== 'processing_model' && (
+                        <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2">
+                            <Calculator className="text-primary" />
+                            Cost Estimator
+                            </CardTitle>
+                        </CardHeader>
+                        <Form {...costForm}>
+                            <form onSubmit={costForm.handleSubmit(onCostSubmit)}>
+                            <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <FormField
+                                control={costForm.control}
+                                name="modelComplexity"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel>Model Complexity / Supports</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                        <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Select the complexity of your model(s)" />
+                                        </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                        <SelectItem value="simple">Simple (e.g. basic shapes, few supports)</SelectItem>
+                                        <SelectItem value="moderate">Moderate (e.g. some details, some supports)</SelectItem>
+                                        <SelectItem value="complex">Complex (e.g. intricate details, many supports)</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                                />
+                                <FormField
+                                  control={costForm.control}
+                                  name="layerHeight"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormLabel>Layer Height / Quality</FormLabel>
+                                      <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                        <FormControl>
+                                          <SelectTrigger>
+                                            <SelectValue placeholder="Select print quality" />
+                                          </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                          {LAYER_HEIGHTS.map(lh => (
+                                            <SelectItem key={lh.value} value={String(lh.value)}>
+                                              {lh.label}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                                 <FormField
+                                  control={costForm.control}
+                                  name="materialTypeName"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormLabel>Printing Material</FormLabel>
+                                      <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                        <FormControl>
+                                          <SelectTrigger>
+                                            <SelectValue placeholder="Select a material" />
+                                          </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                          {selectedPrinter.materials.map(m => (
+                                            <SelectItem key={m.name} value={m.name}>
+                                              {m.name}
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                                 <FormField
+                                  control={costForm.control}
+                                  name="materialColorName"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormLabel>Color / Type</FormLabel>
+                                      <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
+                                        <FormControl>
+                                          <SelectTrigger>
+                                            <SelectValue placeholder="Select color or type" />
+                                          </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                          {selectedMaterialType?.colors.map(c => (
+                                            <SelectItem key={c.name} value={c.name}>
+                                              <div className="flex items-center gap-2">
+                                                <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
+                                                {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
+                                              </div>
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                                <FormField
+                                  control={costForm.control}
+                                  name="infillPercentage"
+                                  render={({ field }) => (
+                                    <FormItem>
+                                      <FormLabel>Infill Density</FormLabel>
+                                      <Select onValueChange={field.onChange} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                        <FormControl>
+                                          <SelectTrigger>
+                                            <SelectValue placeholder="Select infill density" />
+                                          </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                          {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
+                                            <SelectItem key={p} value={String(p)}>
+                                              {p}%
+                                            </SelectItem>
+                                          ))}
+                                        </SelectContent>
+                                      </Select>
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                               
+                            </CardContent>
+                            <CardFooter className="flex flex-col items-start gap-4">
+                                <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
+                                    {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
+                                    Estimate Cost
+                                </Button>
+                                {costEstimate && (
+                                <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
+                                    <h3 className="font-bold text-lg">Estimated Cost: {formatCurrency(costEstimate.totalCost)}</h3>
+                                    <Separator />
+                                    <div className="space-y-2 text-sm">
+                                        <p className="flex justify-between"><span>Base Fee:</span> <span>{formatCurrency(costEstimate.baseFee)}</span></p>
+                                        <p className="flex justify-between"><span>Material Cost ({costEstimate.materialGrams.toFixed(2)}g):</span> <span>{formatCurrency(costEstimate.materialCost)}</span></p>
+                                        <p className="flex justify-between"><span>Machine Time ({costEstimate.printTimeHours.toFixed(2)}h):</span> <span>{formatCurrency(costEstimate.machineTimeCost)}</span></p>
+                                    </div>
+                                    
+                                </div>
+                                )}
+                            </CardFooter>
+                            </form>
+                        </Form>
+                        </Card>
+                    )}
+
+                    {/* AI Settings Suggester & Quote Request */}
+                    {modelData && costEstimate && (
+                        <Card>
+                            <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Wrench className="text-primary" /> AI Optimal Settings & Quote</CardTitle>
+                            <CardDescription>Get AI-powered suggestions and send the quote request.</CardDescription>
+                            </CardHeader>
+                            <Form {...settingsForm}>
+                            <form onSubmit={settingsForm.handleSubmit(onSettingsSubmit)}>
+                                <CardContent className="space-y-4">
+                                <FormField control={settingsForm.control} name="modelDescription" render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Model Description</FormLabel>
+                                        <FormControl>
+                                        <Textarea placeholder="e.g., A detailed miniature for tabletop gaming, needs high accuracy." {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                    )} />
+                                </CardContent>
+                                <CardFooter className="flex flex-col sm:flex-row items-start gap-4">
+                                  <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
+                                    <Button type="submit" variant="secondary" disabled={isProcessing}>
+                                        {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
+                                        Suggest Settings
+                                    </Button>
+                                    <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
+                                        <Mail className="mr-2 h-4 w-4" />
+                                        Request Quote
+                                    </Button>
+                                  </div>
+                                {settingsSuggestion && (
+                                    <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm mt-4 sm:mt-0">
+                                        <h3 className="font-bold mb-2">Recommended Settings:</h3>
+                                        <p className="flex justify-between"><span>Layer Height:</span> <span>{settingsSuggestion.layerHeight} mm</span></p>
+                                        <p className="flex justify-between"><span>Infill Density:</span> <span>{settingsSuggestion.infillDensity}%</span></p>
+                                        <p className="flex justify-between"><span>Print Speed:</span> <span>{settingsSuggestion.printSpeed} mm/s</span></p>
+                                        <p className="flex justify-between"><span>Supports:</span> <span>{settingsSuggestion.supportMaterial ? 'Yes' : 'No'}</span></p>
+                                        {settingsSuggestion.otherRecommendations && <p><strong>Other:</strong> {settingsSuggestion.otherRecommendations}</p>}
+                                    </div>
+                                )}
+                                </CardFooter>
+                            </form>
+                            </Form>
+                        </Card>
+                    )}
+                </div>
             </div>
-        </div>
+          </TabsContent>
+          <TabsContent value="3d-studio">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
+              {/* Instructions and Controls */}
+              <div className="lg:col-span-1 space-y-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>How to create your 3D Model</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-4 text-sm text-muted-foreground">
+                    <div>
+                      <h3 className="font-semibold text-foreground">Preparation</h3>
+                      <p>Place your object on a neutral, single-color background (e.g., a white sheet of paper). Ensure bright, even lighting without harsh shadows.</p>
+                    </div>
+                     <div>
+                      <h3 className="font-semibold text-foreground">Step 1: Upload Front View</h3>
+                      <p>Upload a clear photo of your object from directly in front.</p>
+                    </div>
+                     <div>
+                      <h3 className="font-semibold text-foreground">Step 2: AI Generation</h3>
+                      <p>Our AI will analyze your photo and generate the remaining 8 views. You can speed this up by uploading your own photos for the marked angles.</p>
+                    </div>
+                     <div>
+                      <h3 className="font-semibold text-foreground">Step 3: Generate 3D Model</h3>
+                      <p>Once all images are ready, click "Generate 3D Model". The process takes 2-5 minutes depending on complexity.</p>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                {studioState !== "idle" && (
+                   <Card>
+                     <CardHeader>
+                       <CardTitle>Generation Progress</CardTitle>
+                     </CardHeader>
+                     <CardContent className="space-y-4">
+                        <Progress value={studioProgress} />
+                        <p className="text-center text-muted-foreground font-medium">
+                          {studioState === 'analyzing' && 'AI is analyzing the main image...'}
+                          {studioState === 'generating_views' && 'Generating multiple views...'}
+                          {studioState === 'generating_model' && 'Creating the 3D model...'}
+                          {studioState === 'complete' && 'Model generation complete!'}
+                        </p>
+                     </CardContent>
+                   </Card>
+                )}
+
+                <Button onClick={handleGenerate3DModel} size="lg" className="w-full" disabled={!studioMainImage || (studioState !== 'idle' && studioState !== 'complete')}>
+                  { (studioState !== 'idle' && studioState !== 'complete') ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <Cuboid className="mr-2 h-4 w-4" /> }
+                  Generate 3D Model
+                </Button>
+              </div>
+
+              {/* Image Grid & 3D Viewer */}
+              <div className="lg:col-span-2">
+                {studioState !== 'complete' ? (
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Image Views (3x3 Grid)</CardTitle>
+                      <CardDescription>Upload a front-facing image to start. The AI will generate the rest, or you can upload them manually.</CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="grid grid-cols-3 gap-2 md:gap-4">
+                        {["left_45", "top", "right_45", "left_90", "front", "right_90", "left_135", "back", "right_135"].map((angle, index) => (
+                          <div key={angle} className="aspect-square bg-secondary rounded-lg flex flex-col items-center justify-center relative">
+                            {angle === 'front' && studioMainImage ? (
+                              <img src={studioMainImage} alt="Front view" className="object-cover w-full h-full rounded-lg" />
+                            ) : (
+                              <>
+                                <ImageIcon className="h-8 w-8 text-muted-foreground" />
+                                {angle === 'front' && !studioMainImage && (
+                                   <>
+                                      <Label htmlFor="studio-upload" className="absolute inset-0 cursor-pointer" />
+                                      <Input id="studio-upload" type="file" accept="image/*" className="hidden" onChange={handleStudioImageUpload} />
+                                   </>
+                                )}
+                              </>
+                            )}
+                             <div className="absolute bottom-1 left-1 bg-black/50 text-white text-xs px-1.5 py-0.5 rounded">
+                                {angle.replace('_', ' ').toLocaleUpperCase()}
+                             </div>
+                          </div>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card className="h-[70vh]">
+                     <CardHeader>
+                      <CardTitle>Generated 3D Model</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                       <div className="h-full w-full bg-card rounded-lg flex items-center justify-center">
+                          <div className="text-center text-muted-foreground">
+                            <Cuboid className="mx-auto h-12 w-12 text-primary" />
+                            <p className="mt-2 font-semibold">3D Viewer Placeholder</p>
+                            <p className="text-sm">The generated model would be loaded here.</p>
+                          </div>
+                        </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
       </main>
     </div>
   );
