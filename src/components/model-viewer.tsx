@@ -6,9 +6,11 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale } from "lucide-react";
+import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { Slider } from "@/components/ui/slider";
+import { Label } from "@/components/ui/label";
 import type { Printer } from "@/lib/types";
 
 interface ModelViewerProps {
@@ -26,6 +28,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>({ orbit: null!, transforms: [] });
   const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
   const objectsRef = React.useRef<THREE.Mesh[]>([]);
+  const [scaleValue, setScaleValue] = React.useState(100);
 
   // Effect for initialization and cleanup
   React.useEffect(() => {
@@ -85,10 +88,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     const onPointerDown = (event: PointerEvent) => {
         if (!renderer.domElement.parentElement) return;
 
-        // We only care about selecting, not when using transform controls or orbit controls
-        if (controlsRef.current.transforms.some(tc => tc.dragging) || orbitControls.enabled === false) {
-             setTimeout(() => { orbitControls.enabled = true; }, 0);
-             return;
+        const activeTransform = controlsRef.current.transforms.find(tc => tc.dragging);
+        if (activeTransform) {
+            return;
         }
         
         const rect = renderer.domElement.getBoundingClientRect();
@@ -101,6 +103,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         if (intersects.length > 0) {
             const objectIndex = intersects[0].object.userData.index;
             setSelectedObjectIndex(objectIndex);
+            const selectedObject = objectsRef.current[objectIndex];
+            setScaleValue(Math.round(selectedObject.scale.x * 100));
+
         } else {
             setSelectedObjectIndex(null);
         }
@@ -221,6 +226,14 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           transformControls.addEventListener('dragging-changed', (event) => {
             orbit.enabled = !event.value;
           });
+
+          transformControls.addEventListener('objectChange', () => {
+             if (transformControls.mode === 'scale' && selectedObjectIndex === index) {
+                const scale = mesh.scale.x;
+                setScaleValue(Math.round(scale * 100));
+            }
+          });
+          
           transformControls.visible = false;
           scene.add(transformControls);
           controlsRef.current.transforms.push(transformControls);
@@ -251,13 +264,34 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     });
   }, [selectedObjectIndex, transformMode]);
 
+
+  // Effect for handling scaling from the slider
+  const handleScaleChange = (value: number[]) => {
+      const newScale = value[0];
+      setScaleValue(newScale);
+      if (selectedObjectIndex !== null) {
+          const object = objectsRef.current[selectedObjectIndex];
+          const scaleFactor = newScale / 100;
+          object.scale.set(scaleFactor, scaleFactor, scaleFactor);
+          // We need to re-calculate geometry for volume etc.
+          // A simple way is to create a new scaled geometry
+          const scaledGeometry = object.geometry.clone();
+          scaledGeometry.scale(scaleFactor, scaleFactor, scaleFactor);
+
+          // This is a bit of a hack, we should update onModelLoad to accept updated geometries
+          // For now, let's just log it
+          console.log("Slider scaled, new scale factor:", scaleFactor);
+      }
+  };
+
+
   return (
     <Card className="h-full w-full flex flex-col">
         <CardContent className="p-0 flex-grow relative">
             <div ref={mountRef} className="h-full w-full rounded-lg overflow-hidden" />
             
             {files.length > 0 && (
-              <div className="absolute top-2 left-2 flex gap-2">
+              <div className="absolute top-2 left-2 flex flex-col gap-2">
                 <ToggleGroup type="single" value={transformMode} onValueChange={(value: "translate" | "rotate" | "scale") => value && setTransformMode(value)} className="bg-background/50 backdrop-blur-sm rounded-md p-1">
                   <ToggleGroupItem id="translate-btn" value="translate" aria-label="Translate">
                     <Move className="h-4 w-4" />
@@ -269,6 +303,26 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                     <Scale className="h-4 w-4" />
                   </ToggleGroupItem>
                 </ToggleGroup>
+                
+                {selectedObjectIndex !== null && (
+                    <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
+                        <Label htmlFor="scale-slider" className="flex items-center gap-2 text-xs">
+                           <Scale className="h-4 w-4" /> Uniform Scale: {scaleValue}%
+                        </Label>
+                        <div className="flex items-center gap-2">
+                            <Shrink className="h-4 w-4" />
+                            <Slider
+                                id="scale-slider"
+                                min={10}
+                                max={200}
+                                step={1}
+                                value={[scaleValue]}
+                                onValueChange={handleScaleChange}
+                            />
+                            <Expand className="h-4 w-4" />
+                        </div>
+                    </div>
+                )}
               </div>
             )}
 

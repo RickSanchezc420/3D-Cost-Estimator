@@ -20,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { ModelViewer } from "@/components/model-viewer";
 import { estimateCostAction, suggestSettingsAction } from "@/app/actions";
-import { COST_BASE_FEE, PRINTERS } from "@/lib/constants";
+import { PRINTERS } from "@/lib/constants";
 import { formatCurrency, cn } from "@/lib/utils";
 import type { CostEstimate, ModelData, SettingsSuggestion, Printer } from "@/lib/types";
 import { calculateVolume, getModelDimensions } from "@/lib/geometry";
