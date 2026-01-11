@@ -6,10 +6,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale, Trash2 } from "lucide-react";
+import { ZoomIn, Move, Rotate3d, Scale } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Button } from "./ui/button";
 import type { Printer } from "@/lib/types";
 
 interface ModelViewerProps {
@@ -26,6 +25,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const sceneRef = React.useRef<THREE.Scene | null>(null);
   const controlsRef = React.useRef<{ orbit: OrbitControls, transforms: TransformControls[] }>({ orbit: null!, transforms: [] });
   const [selectedObjectIndex, setSelectedObjectIndex] = React.useState<number | null>(null);
+  const objectsRef = React.useRef<THREE.Mesh[]>([]);
 
   // Effect for initialization and cleanup
   React.useEffect(() => {
@@ -51,7 +51,6 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     // Controls
     const orbitControls = new OrbitControls(camera, renderer.domElement);
     orbitControls.enableDamping = true;
-    orbitControls.target.set(0, 0, 0);
     controlsRef.current.orbit = orbitControls;
     
     // Lighting
@@ -84,14 +83,20 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     const mouse = new THREE.Vector2();
 
     const onPointerDown = (event: PointerEvent) => {
-        // We only care about selecting, not when using transform controls
-        if (controlsRef.current.transforms.some(tc => tc.dragging)) return;
+        if (!renderer.domElement.parentElement) return;
 
-        mouse.x = (event.clientX / renderer.domElement.clientWidth) * 2 - 1;
-        mouse.y = - (event.clientY / renderer.domElement.clientHeight) * 2 + 1;
+        // We only care about selecting, not when using transform controls or orbit controls
+        if (controlsRef.current.transforms.some(tc => tc.dragging) || orbitControls.enabled === false) {
+             setTimeout(() => { orbitControls.enabled = true; }, 0);
+             return;
+        }
+        
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(mouse, camera);
 
-        const intersects = raycaster.intersectObjects(scene.children.filter(c => c.userData.isSelectable));
+        const intersects = raycaster.intersectObjects(objectsRef.current, false);
 
         if (intersects.length > 0) {
             const objectIndex = intersects[0].object.userData.index;
@@ -111,6 +116,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         scene.remove(tc);
       });
       controlsRef.current.transforms = [];
+      objectsRef.current = [];
       if (currentMount && renderer.domElement) {
         currentMount.removeChild(renderer.domElement);
       }
@@ -164,8 +170,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         tc.dispose();
     });
     controlsRef.current.transforms = [];
-    scene.children.filter(c => c.userData.isSelectable).forEach(c => scene.remove(c));
-
+    objectsRef.current.forEach(obj => scene.remove(obj));
+    objectsRef.current = [];
+    setSelectedObjectIndex(null);
 
     if (files.length > 0) {
       setAppState("loading_model");
@@ -191,13 +198,13 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       }));
 
       Promise.all(promises).then(geometries => {
-        const material = new THREE.MeshStandardMaterial({
-            color: 0x0ea5e9, // accent-blue-500
-            metalness: 0.1,
-            roughness: 0.5,
-        });
-        
         geometries.forEach((geometry, index) => {
+          const material = new THREE.MeshStandardMaterial({
+              color: 0x0ea5e9, // accent-blue-500
+              metalness: 0.1,
+              roughness: 0.5,
+          });
+
           geometry.computeBoundingBox();
           const mesh = new THREE.Mesh(geometry, material);
           const box = new THREE.Box3().setFromObject(mesh);
@@ -205,8 +212,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           box.getCenter(center);
           mesh.position.sub(center); // Center geometry at origin
 
-          mesh.userData = { isSelectable: true, index };
+          mesh.userData = { index };
           scene.add(mesh);
+          objectsRef.current.push(mesh);
           
           const transformControls = new TransformControls(orbit.object, mountRef.current!);
           transformControls.attach(mesh);
@@ -227,13 +235,19 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
 
   // Effect for managing transform controls visibility and mode
   React.useEffect(() => {
+    const selectedColor = new THREE.Color(0x22c55e); // green-500
+    const defaultColor = new THREE.Color(0x0ea5e9); // blue-500
+
     controlsRef.current.transforms.forEach((tc, index) => {
-      if (index === selectedObjectIndex) {
-        tc.visible = true;
-        tc.setMode(transformMode);
-      } else {
-        tc.visible = false;
-      }
+        const mesh = objectsRef.current[index];
+        if (index === selectedObjectIndex) {
+            tc.visible = true;
+            tc.setMode(transformMode);
+            (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
+        } else {
+            tc.visible = false;
+             (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
+        }
     });
   }, [selectedObjectIndex, transformMode]);
 
@@ -271,3 +285,5 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     </Card>
   );
 };
+
+    
