@@ -6,12 +6,13 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand } from "lucide-react";
+import { ZoomIn, Move, Rotate3d, Scale, Shrink, Expand, RotateCcw, RotateCw } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import type { Printer } from "@/lib/types";
+import { Button } from "./ui/button";
 
 interface ModelViewerProps {
   files: File[];
@@ -105,8 +106,9 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             const objectIndex = intersects[0].object.userData.index;
             setSelectedObjectIndex(objectIndex);
             const selectedObject = objectsRef.current[objectIndex];
-            setScaleValue(Math.round(selectedObject.scale.x * 100));
-
+            if(selectedObject) {
+              setScaleValue(Math.round(selectedObject.scale.x * 100));
+            }
         } else {
             setSelectedObjectIndex(null);
         }
@@ -197,9 +199,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     
     // Clear previous models and controls
     controlsRef.current.transforms.forEach(tc => {
-        scene.remove(tc.object!);
-        scene.remove(tc);
         tc.dispose();
+        scene.remove(tc);
     });
     controlsRef.current.transforms = [];
     objectsRef.current.forEach(obj => scene.remove(obj));
@@ -251,7 +252,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           const transformControls = new TransformControls(orbit.object, mountRef.current!);
           transformControls.attach(mesh);
           transformControls.addEventListener('dragging-changed', (event) => {
-            orbit.enabled = !event.value;
+            orbit.enabled = !event.value || isCtrlPressed;
           });
 
           transformControls.addEventListener('objectChange', () => {
@@ -271,7 +272,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         onModelError(err);
       });
     }
-  }, [files, printer, onModelError, onModelLoad, setAppState]);
+  }, [files, printer, onModelError, onModelLoad, setAppState, isCtrlPressed]);
 
   // Effect for managing transform controls visibility and mode
   React.useEffect(() => {
@@ -284,7 +285,13 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
             tc.visible = true;
             tc.setMode(transformMode);
             (mesh.material as THREE.MeshStandardMaterial).color.set(selectedColor);
+            if (transformMode === 'rotate') {
+                tc.setRotationSnap(THREE.MathUtils.degToRad(45));
+            } else {
+                tc.setRotationSnap(null);
+            }
         } else {
+             tc.visible = false;
              if(mesh) (mesh.material as THREE.MeshStandardMaterial).color.set(defaultColor);
         }
     });
@@ -309,6 +316,19 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           console.log("Slider scaled, new scale factor:", scaleFactor);
       }
   };
+  
+  const rotateSelectedObject = (axis: 'x' | 'y' | 'z', degrees: number) => {
+    if (selectedObjectIndex === null) return;
+    const object = objectsRef.current[selectedObjectIndex];
+    const radians = THREE.MathUtils.degToRad(degrees);
+
+    const axisVector = new THREE.Vector3();
+    if(axis === 'x') axisVector.set(1,0,0);
+    if(axis === 'y') axisVector.set(0,1,0);
+    if(axis === 'z') axisVector.set(0,0,1);
+
+    object.rotateOnWorldAxis(axisVector, radians);
+  }
 
 
   return (
@@ -330,7 +350,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                   </ToggleGroupItem>
                 </ToggleGroup>
                 
-                {selectedObjectIndex !== null && (
+                {selectedObjectIndex !== null && transformMode === 'scale' && (
                     <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
                         <Label htmlFor="scale-slider" className="flex items-center gap-2 text-xs">
                            <Scale className="h-4 w-4" /> Uniform Scale: {scaleValue}%
@@ -348,6 +368,19 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
                             <Expand className="h-4 w-4" />
                         </div>
                     </div>
+                )}
+                
+                {selectedObjectIndex !== null && transformMode === 'rotate' && (
+                  <div className="bg-background/50 backdrop-blur-sm rounded-md p-2 space-y-2 w-48">
+                      <Label className="flex items-center gap-2 text-xs">
+                         <Rotate3d className="h-4 w-4" /> Rotate 90°
+                      </Label>
+                      <div className="grid grid-cols-3 gap-2">
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('x', 90)}>X</Button>
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('y', 90)}>Y</Button>
+                        <Button size="icon" variant="outline" className="h-8 w-8" onClick={() => rotateSelectedObject('z', 90)}>Z</Button>
+                      </div>
+                  </div>
                 )}
               </div>
             )}
