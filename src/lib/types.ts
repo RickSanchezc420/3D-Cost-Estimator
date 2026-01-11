@@ -26,6 +26,11 @@ export type ModelData = {
   totalVolumeCm3: number;
   totalMaterialGrams: number;
   modelInfos: ModelInfo[];
+  dimensions: {
+    width: number;
+    height: number;
+    depth: number;
+  }
 };
 
 export type CostEstimate = {

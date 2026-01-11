@@ -39,6 +39,14 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
   const [scaleValue, setScaleValue] = React.useState(100);
   const [rotationValues, setRotationValues] = React.useState({ x: 0, y: 0, z: 0 });
 
+  const notifyModelUpdate = React.useCallback(() => {
+    if (objectsRef.current.length > 0) {
+      onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+    } else {
+      onModelLoad([]);
+    }
+  }, [onModelLoad]);
+
   // Initialization effect
   React.useEffect(() => {
     const currentMount = mountRef.current;
@@ -156,11 +164,15 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
           });
           
           transformControls.addEventListener('objectChange', () => {
-             if (transformControls.mode === 'scale') {
+            if (transformControls.mode === 'scale') {
                 const scale = selectedObject.scale.x;
                 setScaleValue(Math.round(scale * 100));
             }
-            onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+            const box = new THREE.Box3().setFromObject(selectedObject);
+            if (box.min.y < 0) {
+                selectedObject.position.y -= box.min.y;
+            }
+            notifyModelUpdate();
           });
 
           scene.add(transformControls);
@@ -178,7 +190,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         if(orbit) orbit.enabled = true;
       }
   
-  }, [selectedObject, transformMode, onModelLoad]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedObject, transformMode]);
   
   
   // Effect for updating build plate
@@ -204,6 +217,8 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
     gridHelper.name = "gridHelper";
     scene.add(gridHelper);
 
+    notifyModelUpdate();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printer]);
 
   // Effect for loading models
@@ -255,8 +270,15 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         const material = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, metalness: 0.1, roughness: 0.5 });
         const mesh = new THREE.Mesh(geometry, material);
         scene.add(mesh);
+        
+        mesh.updateMatrixWorld();
+        const box = new THREE.Box3().setFromObject(mesh);
+        if (box.min.y < 0) {
+            mesh.position.y -= box.min.y;
+        }
+
         newObjects.push(mesh);
-        loadedGeometries.push(geometry);
+        loadedGeometries.push(geometry.clone().applyMatrix4(mesh.matrixWorld));
         boundingBox.expandByObject(mesh);
       });
       
@@ -291,7 +313,13 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       if (selectedObject) {
           const scaleFactor = newScale / 100;
           selectedObject.scale.set(scaleFactor, scaleFactor, scaleFactor);
-          onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+          
+          selectedObject.updateMatrixWorld();
+          const box = new THREE.Box3().setFromObject(selectedObject);
+          if (box.min.y < 0) {
+              selectedObject.position.y -= box.min.y;
+          }
+          notifyModelUpdate();
       }
   };
   
@@ -310,7 +338,14 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
         'XYZ'
     );
     selectedObject.setRotationFromEuler(euler);
-    onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+    
+    selectedObject.updateMatrixWorld();
+    const box = new THREE.Box3().setFromObject(selectedObject);
+    if (box.min.y < 0) {
+        selectedObject.position.y -= box.min.y;
+    }
+    
+    notifyModelUpdate();
   };
 
   const alignToBed = () => {
@@ -367,7 +402,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onModelLoad, on
       const box = new THREE.Box3().setFromObject(selectedObject);
       selectedObject.position.y -= box.min.y; 
       
-      onModelLoad(objectsRef.current.map(obj => obj.geometry.clone().applyMatrix4(obj.matrixWorld)));
+      notifyModelUpdate();
     }
   };
   

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, UploadCloud, File as FileIcon, Scaling, Languages, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail } from "lucide-react";
+import { Loader2, UploadCloud, File as FileIcon, Scaling, Languages, HardHat, Euro, Wrench, Info, Calculator, Download, AlertCircle, Mail, CheckCircle, XCircle } from "lucide-react";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
 
@@ -27,6 +27,7 @@ import * as THREE from "three";
 
 
 type AppState = "idle" | "dragging" | "loading_model" | "processing_model" | "ready" | "estimating_cost" | "suggesting_settings" | "error";
+type PrintCheck = "ok" | "too_large" | "not_checked";
 
 const settingsSchema = z.object({
   modelDescription: z.string().min(10, "Please provide a more detailed description."),
@@ -48,6 +49,7 @@ export default function Home() {
   const [settingsSuggestion, setSettingsSuggestion] = React.useState<SettingsSuggestion | null>(null);
   const [selectedPrinter, setSelectedPrinter] = React.useState<Printer>(PRINTERS[0]);
   const [error, setError] = React.useState<string | null>(null);
+  const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
   
   const settingsForm = useForm<z.infer<typeof settingsSchema>>({
@@ -84,6 +86,7 @@ export default function Home() {
           setCostEstimate(null);
           setSettingsSuggestion(null);
           setError(null);
+          setPrintCheck("not_checked");
       }
     }
   };
@@ -91,27 +94,59 @@ export default function Home() {
   const onModelLoad = (geometries: THREE.BufferGeometry[]) => {
     setAppState("processing_model");
     try {
+      if (geometries.length === 0) {
+        setModelData(null);
+        setAppState("idle");
+        return;
+      }
+      
+      const combinedGeometry = new THREE.BufferGeometry();
+      const geometriesToCombine = [];
+      const modelInfos = [];
       let totalVolumeCm3 = 0;
-      let totalMaterialGrams = 0;
 
-      const modelInfos = geometries.map((geometry, index) => {
-        const volume = calculateVolume(geometry);
-        const dimensions = getModelDimensions(geometry);
-        const materialGrams = volume * selectedPrinter.densityPLA;
-        totalVolumeCm3 += volume;
-        totalMaterialGrams += materialGrams;
-        return {
-          name: files[index]?.name || `Model ${index + 1}`,
-          volume,
-          dimensions,
-          materialGrams,
-        };
-      });
+      for (let i = 0; i < geometries.length; i++) {
+          const geometry = geometries[i];
+          const volume = calculateVolume(geometry);
+          totalVolumeCm3 += volume;
+
+          const dimensions = getModelDimensions(geometry);
+          modelInfos.push({
+              name: files[i]?.name || `Model ${i + 1}`,
+              volume,
+              dimensions,
+              materialGrams: volume * selectedPrinter.densityPLA,
+          });
+          geometriesToCombine.push(geometry);
+      }
+      
+      const mergedGeometry = new THREE.BufferGeometry();
+      const positions = [];
+      const normals = [];
+      
+      for(const geom of geometriesToCombine) {
+        const posAttr = geom.getAttribute('position');
+        for(let i=0; i<posAttr.count; i++) {
+          const vec = new THREE.Vector3().fromBufferAttribute(posAttr, i);
+          positions.push(vec.x, vec.y, vec.z);
+        }
+      }
+
+      mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      mergedGeometry.computeBoundingBox();
+
+      const dimensions = getModelDimensions(mergedGeometry);
+      const totalMaterialGrams = totalVolumeCm3 * selectedPrinter.densityPLA;
+      
+      const { width, height, depth } = selectedPrinter.buildVolume;
+      const isTooLarge = dimensions.width > width || dimensions.height > height || dimensions.depth > depth;
+      setPrintCheck(isTooLarge ? "too_large" : "ok");
 
       setModelData({
         totalVolumeCm3,
         totalMaterialGrams,
         modelInfos,
+        dimensions
       });
 
       setAppState("ready");
@@ -149,7 +184,14 @@ export default function Home() {
   };
 
   const onCostSubmit = async (values: z.infer<typeof costSchema>) => {
-    if (!modelData) return;
+    if (!modelData || printCheck === 'too_large') {
+      toast({
+        title: "Cannot Estimate Cost",
+        description: "The model is too large for the selected printer's build volume.",
+        variant: "destructive"
+      })
+      return;
+    };
     setAppState("estimating_cost");
     setCostEstimate(null);
     try {
@@ -347,6 +389,25 @@ ${settingsForm.getValues('modelDescription')}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="grid grid-cols-1 gap-4 text-sm">
+                        {printCheck === 'too_large' && modelData.dimensions && (
+                            <Alert variant="destructive">
+                                <XCircle className="h-4 w-4" />
+                                <AlertTitle>Model Too Large</AlertTitle>
+                                <AlertDescription>
+                                    The model's dimensions ({modelData.dimensions.width.toFixed(1)}x{modelData.dimensions.depth.toFixed(1)}x{modelData.dimensions.height.toFixed(1)} mm) exceed the printer's build volume ({selectedPrinter.buildVolume.width}x{selectedPrinter.buildVolume.depth}x{selectedPrinter.buildVolume.height} mm).
+                                </AlertDescription>
+                            </Alert>
+                        )}
+                        {printCheck === 'ok' && (
+                            <Alert>
+                                <CheckCircle className="h-4 w-4" />
+                                <AlertTitle>Ready to Print</AlertTitle>
+                                <AlertDescription>
+                                    The model fits within the selected printer's build volume.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
                         {modelData.modelInfos.map((info, index) => (
                           <div key={index} className="p-2 rounded-md bg-secondary/20">
                             <p className="font-semibold truncate">{info.name}</p>
@@ -355,8 +416,6 @@ ${settingsForm.getValues('modelDescription')}
                               <div>{info.volume.toFixed(2)} cm³</div>
                               <div className="flex items-center gap-2"><HardHat className="h-4 w-4"/> Material:</div>
                               <div>{info.materialGrams.toFixed(2)} g</div>
-                              <div className="flex items-center gap-2"><Languages className="h-4 w-4"/> Dimensions:</div>
-                              <div>{`${info.dimensions.width.toFixed(1)}x${info.dimensions.depth.toFixed(1)}x${info.dimensions.height.toFixed(1)} mm`}</div>
                             </div>
                           </div>
                         ))}
@@ -390,7 +449,7 @@ ${settingsForm.getValues('modelDescription')}
                             render={({ field }) => (
                                 <FormItem>
                                 <FormLabel>Model Complexity</FormLabel>
-                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
                                     <FormControl>
                                     <SelectTrigger>
                                         <SelectValue placeholder="Select the complexity of your model(s)" />
@@ -408,7 +467,7 @@ ${settingsForm.getValues('modelDescription')}
                             />
                         </CardContent>
                         <CardFooter className="flex flex-col items-start gap-4">
-                            <Button type="submit" disabled={isProcessing}>
+                            <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
                                 {appState === 'estimating_cost' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Euro className="mr-2 h-4 w-4" />}
                                 Estimate Cost
                             </Button>
