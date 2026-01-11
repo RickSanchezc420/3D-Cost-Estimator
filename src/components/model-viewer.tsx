@@ -67,7 +67,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
   }, [notifyModelUpdate]);
 
   const alignToBed = React.useCallback((object: THREE.Mesh) => {
-    const geometry = object.geometry.clone().applyMatrix4(object.matrixWorld); // Use world-transformed geometry
+    const geometry = object.geometry.clone().applyMatrix4(object.matrixWorld);
     const position = geometry.attributes.position as THREE.BufferAttribute;
     if (!position) return;
   
@@ -232,6 +232,7 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
           });
           
           transformControls.addEventListener('objectChange', () => {
+            if (transformControls.dragging) return; // Prevent updates while dragging
             if (transformMode === 'scale') {
                 const scale = selectedObject.scale.x;
                 setScaleValue(Math.round(scale * 100));
@@ -571,5 +572,3 @@ export const ModelViewer: React.FC<ModelViewerProps> = ({ files, onFilesUpdate, 
     </Card>
   );
 };
-
-    
