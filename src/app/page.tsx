@@ -122,15 +122,23 @@ type StudioState = "idle" | "analyzing" | "generating_views" | "generating_model
 type StudioMode = "single" | "collage";
 type Language = "LU" | "EN" | "DE" | "FR" | "PT" | "ES" | "NL";
 
-const LANGUAGES: {id: Language, label: string}[] = [
-    {id: "LU", label: "Lëtzebuergesch"},
-    {id: "EN", label: "English"},
-    {id: "DE", label: "Deutsch"},
-    {id: "FR", label: "Français"},
-    {id: "PT", label: "Português"},
-    {id: "ES", label: "Español"},
-    {id: "NL", label: "Nederlands"},
-];
+const FlagLU = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#EA2839" d="M0 0h3v1H0z"/><path fill="#fff" d="M0 1h3v1H0z"/><path fill="#00A1DE" d="M0 1h3v.4H0z"/></svg>;
+const FlagGB = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 30" className="w-5 h-auto mr-2"><clipPath id="a"><path d="M0 0v30h60V0z"/></clipPath><path d="M0 0v30h60V0z" fill="#012169"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" strokeWidth="6" clipPath="url(#a)"/><path d="M0 0l60 30m0-30L0 30" stroke="#C8102E" strokeWidth="4" clipPath="url(#a)"/><path d="M30 0v30M0 15h60" stroke="#fff" strokeWidth="10"/><path d="M30 0v30M0 15h60" stroke="#C8102E" strokeWidth="6"/></svg>;
+const FlagDE = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 5 3" className="w-5 h-auto mr-2"><path d="M0 0h5v3H0z"/><path fill="#D00" d="M0 1h5v2H0z"/><path fill="#FFCE00" d="M0 2h5v1H0z"/></svg>;
+const FlagFR = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#002395" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ED2939" d="M2 0h1v2H2z"/></svg>;
+const FlagPT = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 600" className="w-5 h-auto mr-2"><path fill="#006233" d="M0 0h360v600H0z"/><path fill="#DA291C" d="M360 0h540v600H360z"/><g transform="translate(360 300)" strokeWidth="8"><path d="M-116 0a116 116 0 10232 0 116 116 0 10-232 0" fill="#F8D417" stroke="#000"/><g fill="#FFF" stroke="#DA291C"><path id="b" d="M-40-60v120h80V-60zm0 10h80v100h-80z"/><use href="#b" transform="rotate(90)"/></g><g fill="#DA291C"><path id="c" d="M-20-30h40v60h-40z"/><path d="M-25-20h50v40h-50z"/></g><use href="#c" transform="rotate(45)" fill="#FFF"/><use href="#c" transform="rotate(-45)" fill="#FFF"/></g></svg>;
+const FlagES = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 750 500" className="w-5 h-auto mr-2"><path fill="#C60B1E" d="M0 0h750v500H0z"/><path fill="#FFC400" d="M0 125h750v250H0z"/></svg>;
+const FlagNL = () => <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3 2" className="w-5 h-auto mr-2"><path fill="#AE1C28" d="M0 0h3v2H0z"/><path fill="#fff" d="M0 .67h3v1.33H0z"/><path fill="#21468B" d="M0 1.33h3v.67H0z"/></svg>;
+
+const LANGUAGE_MAP: Record<Language, { label: string; flag: React.ComponentType }> = {
+    "LU": { label: "Lëtzebuergesch", flag: FlagLU },
+    "EN": { label: "English", flag: FlagGB },
+    "DE": { label: "Deutsch", flag: FlagDE },
+    "FR": { label: "Français", flag: FlagFR },
+    "PT": { label: "Português", flag: FlagPT },
+    "ES": { label: "Español", flag: FlagES },
+    "NL": { label: "Nederlands", flag: FlagNL },
+};
 
 const ANGLES: {id: string; label: string}[] = [
     {id: "left_45", label: "Left 45°"},
@@ -510,9 +518,10 @@ ${settingsForm.getValues('modelDescription')}
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    {LANGUAGES.map(lang => (
-                        <DropdownMenuItem key={lang.id} onSelect={() => setLanguage(lang.id)}>
-                            {lang.label}
+                    {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
+                        <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
+                            <Flag />
+                            <span>{label}</span>
                         </DropdownMenuItem>
                     ))}
                 </DropdownMenuContent>
