@@ -24,8 +24,7 @@ import { calculateVolume, getModelDimensions } from "@/lib/geometry";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import * as THREE from "three";
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Skeleton } from "@/components/ui/skeleton";
+import { OrbitControls } from 'three-stdlib';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Progress } from "@/components/ui/progress";
 
@@ -105,7 +104,9 @@ const GeneratedModelViewer = () => {
     return () => {
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(animationFrameId);
-      currentMount.removeChild(renderer.domElement);
+      if (currentMount && renderer.domElement) {
+        currentMount.removeChild(renderer.domElement);
+      }
       geometry.dispose();
       material.dispose();
     };
@@ -198,7 +199,7 @@ export default function Home() {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
       costForm.setValue("materialColorName", selectedMaterialType.colors[0].name);
     }
-  }, [selectedMaterialType, costForm.setValue]);
+  }, [selectedMaterialType, costForm]);
 
 
   const handleFileChange = (newFiles: FileList | null) => {
@@ -986,3 +987,4 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
+    
