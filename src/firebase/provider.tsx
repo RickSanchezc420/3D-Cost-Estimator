@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
@@ -18,16 +17,6 @@ const FirebaseContext = createContext<FirebaseContextType>({
   firestore: null,
 });
 
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-};
-
-
 export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -38,21 +27,30 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   useEffect(() => {
-    let app: FirebaseApp;
-    if (getApps().length === 0) {
-      if (!firebaseConfig.apiKey) {
-        console.error("Firebase API Key is missing. Check your .env file.");
-        return;
-      }
-      app = initializeApp(firebaseConfig);
-    } else {
-      app = getApps()[0];
-    }
-    
-    const auth = getAuth(app);
-    const firestore = getFirestore(app);
+    const firebaseConfig = {
+      apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+      authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+      messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+      appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+    };
 
-    setFirebase({ app, auth, firestore });
+    if (firebaseConfig.apiKey) {
+      let app: FirebaseApp;
+      if (getApps().length === 0) {
+        app = initializeApp(firebaseConfig);
+      } else {
+        app = getApps()[0];
+      }
+      
+      const auth = getAuth(app);
+      const firestore = getFirestore(app);
+
+      setFirebase({ app, auth, firestore });
+    } else {
+      console.error("Firebase config is missing. Check your .env file.");
+    }
   }, []);
 
   const value = useMemo(() => firebase, [firebase]);
