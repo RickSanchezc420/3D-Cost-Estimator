@@ -3,13 +3,11 @@
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   onAuthStateChanged,
-  type User,
 } from 'firebase/auth';
-import { getFirestore, doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc } from 'firebase/firestore';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -23,30 +21,41 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Logo } from '@/components/icons';
-import { initializeFirebase } from '@/firebase';
+import { useAuth, useFirestore } from '@/firebase';
 import { Loader2 } from 'lucide-react';
 
 export default function LoginPage() {
   const [email, setEmail] = React.useState('dev@hof.lu');
   const [password, setPassword] = React.useState('Founders2026');
-  const [loading, setLoading] = React.useState(true);
+  const [authLoading, setAuthLoading] = React.useState(true);
   const [actionLoading, setActionLoading] = React.useState(false);
   const router = useRouter();
   const { toast } = useToast();
+  const auth = useAuth();
+  const firestore = useFirestore();
 
   React.useEffect(() => {
-    const { auth } = initializeFirebase();
+    if (!auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
         router.push('/');
       } else {
-        setLoading(false);
+        setAuthLoading(false);
       }
     });
     return () => unsubscribe();
-  }, [router]);
+  }, [auth, router]);
 
   const handleAuthAction = async (action: 'login' | 'register') => {
+    if (!auth || !firestore) {
+        toast({
+            title: 'Fehler',
+            description: 'Firebase ist nicht initialisiert. Bitte versuchen Sie es erneut.',
+            variant: 'destructive',
+        });
+        return;
+    }
+
     if (!email || !password) {
       toast({
         title: 'Fehlende Informationen',
@@ -57,7 +66,6 @@ export default function LoginPage() {
     }
 
     setActionLoading(true);
-    const { auth, firestore } = initializeFirebase();
 
     try {
       let userCredential;
@@ -71,8 +79,7 @@ export default function LoginPage() {
         userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
 
-        // Assign admin role if it's the specific admin email
-        if (user.email === 'dev@hof.lu') {
+        if (user.email?.toLowerCase() === 'dev@hof.lu') {
           const userDocRef = doc(firestore, 'users', user.uid);
           await setDoc(userDocRef, {
             email: user.email,
@@ -115,7 +122,7 @@ export default function LoginPage() {
     }
   };
 
-  if (loading) {
+  if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
