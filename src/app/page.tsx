@@ -1,6 +1,8 @@
 
 "use client";
 
+import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -37,9 +39,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from "@/components/ui/tooltip"
-import { useAuth } from "@/hooks/useAuth";
-
+} from "@/components/ui/tooltip";
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
   ssr: false,
@@ -89,7 +89,8 @@ const costSchema = z.object({
 });
 
 export default function Home() {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, loading } = useAuth();
+  const router = useRouter();
   const subscriptionTier = userProfile?.subscriptionTier || 'free';
 
   const [appState, setAppState] = React.useState<AppState>("idle");
@@ -108,6 +109,12 @@ export default function Home() {
   const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
   const [studioGenerationProgress, setStudioGenerationProgress] = React.useState(0);
   const [studioGenerationStatus, setStudioGenerationStatus] = React.useState("");
+
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push("/login");
+    }
+  }, [user, loading, router]);
   
   const t = React.useCallback((key: TranslationKey, ...args: (string | number)[]) => {
     let translation = translations[key]?.[language] || key;
@@ -464,6 +471,10 @@ ${settingsForm.getValues('modelDescription')}
       })
     });
   };
+
+  if (loading || !user) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>

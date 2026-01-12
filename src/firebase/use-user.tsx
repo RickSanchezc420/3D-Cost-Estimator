@@ -12,6 +12,11 @@ export function useUser() {
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    if (!auth) {
+      setLoading(false);
+      return;
+    };
+    
     const unsubscribe = onAuthStateChanged(
       auth,
       (user) => {

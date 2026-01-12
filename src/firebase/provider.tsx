@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
@@ -49,7 +50,7 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
 
       setFirebase({ app, auth, firestore });
     } else {
-      console.error("Firebase config is missing. Check your .env file.");
+      console.error("Firebase config is missing. Check your .env file or that you're in a client component.");
     }
   }, []);
 

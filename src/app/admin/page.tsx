@@ -27,18 +27,10 @@ import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
 import { useCollection } from "@/firebase/use-collection";
-import { collection, doc, updateDoc, setDoc } from "firebase/firestore";
+import { collection, doc, updateDoc, setDoc, deleteDoc, getDoc } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
+import type { UserProfile } from "@/lib/types";
 
-type User = {
-  id: string;
-  fullName: string;
-  email: string;
-  role: "crew" | "admin";
-  subscriptionTier: "free" | "basic" | "enterprise";
-  subscriptionStatus: "active" | "inactive";
-  scans: number;
-};
 
 export default function AdminDashboard() {
   const { user, isAdmin, loading } = useAuth();
@@ -50,7 +42,7 @@ export default function AdminDashboard() {
     return collection(firestore, "users");
   }, [firestore]);
 
-  const { data: users, loading: loadingUsers, error } = useCollection<User>(usersQuery);
+  const { data: users, loading: loadingUsers, error } = useCollection<UserProfile>(usersQuery);
 
   React.useEffect(() => {
     if (!loading && !isAdmin) {
@@ -96,8 +88,9 @@ export default function AdminDashboard() {
             await setDoc(roleDocRef, {});
         } else {
             await updateDoc(userDocRef, { role: 'crew' });
-            // You might want to delete the role doc here.
-            // await deleteDoc(roleDocRef);
+            if ((await getDoc(roleDocRef)).exists()) {
+              await deleteDoc(roleDocRef);
+            }
         }
     } catch (e) {
         console.error("Error changing admin status", e);
@@ -109,6 +102,8 @@ export default function AdminDashboard() {
   }
 
   if (!isAdmin) {
+    // This will be briefly visible before the redirect happens in useEffect.
+    // You could also return a loading spinner here.
     return null;
   }
 
@@ -144,7 +139,6 @@ export default function AdminDashboard() {
                     <TableHead>Email</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Tier</TableHead>
-                    <TableHead>Scans</TableHead>
                     <TableHead>Subscription</TableHead>
                     <TableHead>Admin</TableHead>
                     </TableRow>
@@ -186,7 +180,6 @@ export default function AdminDashboard() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                         </TableCell>
-                        <TableCell>{user.scans || 0}</TableCell>
                         <TableCell>
                             <Badge variant={user.subscriptionStatus === 'active' ? 'secondary' : 'destructive'} className={cn("capitalize", user.subscriptionStatus === 'active' && 'bg-green-700 text-green-100')}>
                                 {user.subscriptionStatus}
@@ -197,6 +190,7 @@ export default function AdminDashboard() {
                             checked={user.role === "admin"}
                             onCheckedChange={(checked) => handleAdminChange(user.id, checked)}
                             aria-label="Admin Status"
+                            disabled={user.email === 'simon@cheops.lu'}
                             />
                         </TableCell>
                     </TableRow>

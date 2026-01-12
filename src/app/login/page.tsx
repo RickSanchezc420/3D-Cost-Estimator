@@ -9,9 +9,9 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
 } from "firebase/auth";
-import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
+import { doc, setDoc, getDoc, serverTimestamp, deleteDoc } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { useAuth, useFirestore } from "@/firebase";
+import { useAuth as useFirebaseAuth, useFirestore } from "@/firebase";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -46,7 +46,7 @@ const registerSchema = z.object({
 });
 
 export default function LoginPage() {
-  const auth = useAuth();
+  const auth = useFirebaseAuth();
   const firestore = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
@@ -81,10 +81,15 @@ export default function LoginPage() {
         createdAt: serverTimestamp(),
         iqExpertiseRequested: false,
       });
-
+      
+      const roleDocRef = doc(firestore, 'roles_admin', user.uid);
       if (isSuperAdmin) {
-        const roleDocRef = doc(firestore, 'roles_admin', user.uid);
         await setDoc(roleDocRef, {});
+      } else {
+        // Ensure non-admins don't have a role doc
+        if ((await getDoc(roleDocRef)).exists()) {
+          await deleteDoc(roleDocRef);
+        }
       }
     }
     router.push("/");
