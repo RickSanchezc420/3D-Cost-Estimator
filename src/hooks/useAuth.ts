@@ -32,5 +32,3 @@ export const useAuth = () => {
     error: userError || profileError,
   };
 };
-
-    
