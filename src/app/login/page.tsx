@@ -69,17 +69,23 @@ export default function LoginPage() {
     const userDoc = await getDoc(userRef);
 
     if (!userDoc.exists()) {
+      const isSuperAdmin = user.email === 'dev@hof.lu';
       // New user, create profile
       await setDoc(userRef, {
         fullName:
           registerForm.getValues("fullName") || user.displayName || "New User",
         email: user.email,
-        role: "crew",
-        subscriptionTier: "free",
-        subscriptionStatus: "inactive",
+        role: isSuperAdmin ? "admin" : "crew",
+        subscriptionTier: isSuperAdmin ? "enterprise" : "free",
+        subscriptionStatus: isSuperAdmin ? "active" : "inactive",
         createdAt: serverTimestamp(),
         iqExpertiseRequested: false,
       });
+
+      if (isSuperAdmin) {
+        const roleDocRef = doc(firestore, 'roles_admin', user.uid);
+        await setDoc(roleDocRef, {});
+      }
     }
     router.push("/");
   };
@@ -268,5 +274,3 @@ export default function LoginPage() {
     </div>
   );
 }
-
-    
