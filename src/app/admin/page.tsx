@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -21,6 +22,8 @@ import { Badge } from "@/components/ui/badge";
 import { Logo } from "@/components/icons";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 
 
 type User = {
@@ -33,19 +36,11 @@ type User = {
   scans: number;
 };
 
-// Mock data - replace with actual data from Firestore
-const mockUsers: User[] = [
-    { id: "user0", fullName: "Dev Flyby", email: "dev@flyby.dev", role: "admin", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-    { id: "user1", fullName: "G Bodson", email: "bodson.g@outlook.de", role: "crew", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-    { id: "user2", fullName: "Rick Sanchez", email: "rick@sanchez.lu", role: "crew", subscriptionTier: "free", subscriptionStatus: "inactive", scans: 0 },
-    { id: "user3", fullName: "Klibber Mech", email: "klibber@mech.mol", role: "crew", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-    { id: "user4", fullName: "Pol Lauter", email: "pol@lauter-unfug.com", role: "crew", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-    { id: "user5", fullName: "Pena Jacky", email: "penajacky@yahoo.fr", role: "crew", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-    { id: "user6", fullName: "C Coudouent", email: "ccoudouent@gmail.com", role: "crew", subscriptionTier: "enterprise", subscriptionStatus: "active", scans: 0 },
-];
+// Mock data has been removed. The component is ready to receive live data.
+const initialUsers: User[] = [];
 
 export default function AdminDashboard() {
-  const [users, setUsers] = React.useState<User[]>(mockUsers);
+  const [users, setUsers] = React.useState<User[]>(initialUsers);
 
   const handleStatusChange = (userId: string, newStatus: boolean) => {
     setUsers((prevUsers) =>
@@ -97,6 +92,12 @@ export default function AdminDashboard() {
             <p className="text-muted-foreground">User Management</p>
             </div>
         </div>
+         <Link href="/" passHref>
+          <Button variant="outline">
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back to App
+          </Button>
+        </Link>
       </header>
 
       <main>
@@ -117,7 +118,7 @@ export default function AdminDashboard() {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {users.map((user) => (
+                    {users.length > 0 ? users.map((user) => (
                     <TableRow key={user.id}>
                         <TableCell>
                             {user.email}
@@ -167,7 +168,13 @@ export default function AdminDashboard() {
                             />
                         </TableCell>
                     </TableRow>
-                    ))}
+                    )) : (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                          No users found.
+                        </TableCell>
+                      </TableRow>
+                    )}
                 </TableBody>
                 </Table>
             </CardContent>
@@ -176,3 +183,6 @@ export default function AdminDashboard() {
     </div>
   );
 }
+
+
+    

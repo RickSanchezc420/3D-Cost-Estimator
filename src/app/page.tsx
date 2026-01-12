@@ -100,7 +100,10 @@ export default function Home() {
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
   const [language, setLanguage] = React.useState<Language>("DE");
-  const [subscriptionTier, setSubscriptionTier] = React.useState<SubscriptionTier>("free");
+  
+  // This is a placeholder for the user's actual subscription tier, fetched from Firestore.
+  // For now, we default to 'free' to ensure a consistent experience.
+  const subscriptionTier: SubscriptionTier = 'free';
 
   // 3D Studio State
   const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
@@ -213,7 +216,7 @@ export default function Home() {
       const dimensions = getModelDimensions(mergedGeometry);
       const totalMaterialGrams = totalVolumeCm3 * currentMaterial.density;
       
-      const { width, height, depth } = selectedPrinter.buildVolume;
+      const { width, height, depth } = TIER_LIMITS[subscriptionTier].maxBuildVolume;
       const isTooLarge = dimensions.width > width || dimensions.height > height || dimensions.depth > depth;
       setPrintCheck(isTooLarge ? "too_large" : "ok");
 
@@ -230,7 +233,7 @@ export default function Home() {
       setError(t('error_process_geometry'));
       setAppState("error");
     }
-  }, [selectedPrinter, t, costForm, availableMaterials]);
+  }, [selectedPrinter, t, costForm, availableMaterials, subscriptionTier]);
 
   React.useEffect(() => {
     if (selectedMaterialType && selectedMaterialType.colors.length > 0) {
@@ -475,20 +478,9 @@ ${settingsForm.getValues('modelDescription')}
               </div>
           </div>
           <div className="flex items-center gap-2">
-            <ToggleGroup type="single" defaultValue={subscriptionTier} value={subscriptionTier} onValueChange={(value: SubscriptionTier) => value && setSubscriptionTier(value)} aria-label="Subscription Tier">
-              <ToggleGroupItem value="free" aria-label="Free Tier">
-                <Star className="mr-2 h-4 w-4" /> {t('tier_free')}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="basic" aria-label="Basic Tier">
-                <Crown className="mr-2 h-4 w-4" /> {t('tier_basic')}
-              </ToggleGroupItem>
-              <ToggleGroupItem value="enterprise" aria-label="Enterprise Tier">
-                <Building className="mr-2 h-4 w-4" /> {t('tier_enterprise')}
-              </ToggleGroupItem>
-            </ToggleGroup>
             <Link href="/admin" passHref>
-              <Button variant="outline" size="icon" asChild>
-                <a><UserCog className="h-5 w-5" /></a>
+              <Button variant="outline" size="icon">
+                <UserCog className="h-5 w-5" />
               </Button>
             </Link>
             <DropdownMenu>
@@ -636,7 +628,7 @@ ${settingsForm.getValues('modelDescription')}
                                         <XCircle className="h-4 w-4" />
                                         <AlertTitle>{t('alert_model_too_large_title')}</AlertTitle>
                                         <AlertDescription>
-                                            {t('alert_model_too_large_desc', modelData.dimensions.width.toFixed(1), modelData.dimensions.depth.toFixed(1), modelData.dimensions.height.toFixed(1), selectedPrinter.buildVolume.width, selectedPrinter.buildVolume.depth, selectedPrinter.buildVolume.height)}
+                                            {t('alert_model_too_large_desc', modelData.dimensions.width.toFixed(1), modelData.dimensions.depth.toFixed(1), modelData.dimensions.height.toFixed(1), TIER_LIMITS[subscriptionTier].maxBuildVolume.width, TIER_LIMITS[subscriptionTier].maxBuildVolume.depth, TIER_LIMITS[subscriptionTier].maxBuildVolume.height)}
                                         </AlertDescription>
                                     </Alert>
                                 )}
@@ -980,7 +972,7 @@ ${settingsForm.getValues('modelDescription')}
                   </CardHeader>
                   <CardContent className="space-y-6 text-sm text-muted-foreground">
                     <p>
-                        {t('studio_tutorial_intro', 'Gemini').split('<1>').map((part, index) => 
+                        {t('studio_tutorial_intro').split('<1>').map((part, index) => 
                           index === 1 ? <a key={index} href="https://gemini.google.com/" target="_blank" rel="noopener noreferrer" className="text-primary underline">Gemini</a> : part
                         )}
                     </p>
