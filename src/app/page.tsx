@@ -499,9 +499,28 @@ ${settingsForm.getValues('modelDescription')}
       })
     });
   };
+
+  const renderExternalSitesTip = () => {
+    const translationString = t('external_sites_tip_desc');
+    const parts = translationString.split(/<[12]>/).flatMap(part => part.split(/<\/[12]>/));
+    
+    return (
+      <>
+        {parts[0]}
+        <a href="https://www.printables.com" target="_blank" rel="noopener noreferrer" className="underline">
+          {parts[1]}
+        </a>
+        {parts[2]}
+        <a href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer" className="underline">
+          {parts[3]}
+        </a>
+        {parts[4]}
+      </>
+    );
+  };
   
   return (
-    <div className={cn("min-h-screen bg-background text-foreground", isRainbowGlow && "rainbow-glow-active")} onDragEnter={handleDragEnter}>
+    <div className={cn("min-h-screen bg-background text-foreground border-2 border-transparent", isRainbowGlow && "rainbow-glow-active")} onDragEnter={handleDragEnter}>
       <header className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-b">
           <div className="flex items-center gap-4">
               <Logo className="h-12 w-12 text-primary" />
@@ -653,23 +672,7 @@ ${settingsForm.getValues('modelDescription')}
                               <Info className="h-4 w-4" />
                               <AlertTitle>{t('external_sites_tip_title')}</AlertTitle>
                               <AlertDescription>
-                                  {t('external_sites_tip_desc')
-                                    .split('<1>')
-                                    .flatMap((part, i) =>
-                                      i === 0
-                                        ? [part]
-                                        : [
-                                            <a key="link1" href="https://www.printables.com" target="_blank" rel="noopener noreferrer" className="underline">Printables.com</a>,
-                                            ...part.split('</1>').flatMap((subPart, j) =>
-                                              j === 0
-                                                ? [subPart]
-                                                : [
-                                                    <a key="link2" href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer" className="underline">Thingiverse.com</a>,
-                                                    subPart.split('</2>')[1] || '',
-                                                  ]
-                                            )
-                                          ]
-                                    )}
+                                {renderExternalSitesTip()}
                               </AlertDescription>
                             </Alert>
                         </CardFooter>
@@ -1136,3 +1139,5 @@ ${settingsForm.getValues('modelDescription')}
   );
 }
 
+
+    
