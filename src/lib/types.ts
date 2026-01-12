@@ -62,3 +62,16 @@ export type SettingsSuggestion = {
     supportMaterial: boolean;
     otherRecommendations?: string;
 };
+
+export interface UserProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  role: 'crew' | 'admin';
+  subscriptionTier: 'free' | 'basic' | 'enterprise';
+  subscriptionStatus: 'active' | 'inactive';
+  createdAt: any; // serverTimestamp
+  iqExpertiseRequested?: boolean;
+}
+
+    

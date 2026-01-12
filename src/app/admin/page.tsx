@@ -20,11 +20,15 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { Logo } from "@/components/icons";
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-
+import { useAuth } from "@/hooks/useAuth";
+import { useRouter } from "next/navigation";
+import { useCollection } from "@/firebase";
+import { collection, doc, updateDoc, setDoc } from "firebase/firestore";
+import { useFirestore } from "@/firebase";
 
 type User = {
   id: string;
@@ -36,49 +40,77 @@ type User = {
   scans: number;
 };
 
-// Mock data has been removed. The component is ready to receive live data.
-const initialUsers: User[] = [];
-
 export default function AdminDashboard() {
-  const [users, setUsers] = React.useState<User[]>(initialUsers);
+  const { user, isAdmin, loading } = useAuth();
+  const router = useRouter();
+  const firestore = useFirestore();
 
-  const handleStatusChange = (userId: string, newStatus: boolean) => {
-    setUsers((prevUsers) =>
-      prevUsers.map((user) =>
-        user.id === userId
-          ? { ...user, subscriptionStatus: newStatus ? "active" : "inactive" }
-          : user
-      )
-    );
-    // Here you would call a server action to update Firestore
-    console.log(`User ${userId} status changed to ${newStatus ? "active" : "inactive"}`);
-  };
+  const usersQuery = React.useMemo(() => {
+    if (!firestore) return null;
+    return collection(firestore, "users");
+  }, [firestore]);
 
-  const handleTierChange = (
-    userId: string,
-    newTier: "free" | "basic" | "enterprise"
-  ) => {
-    setUsers((prevUsers) =>
-      prevUsers.map((user) =>
-        user.id === userId ? { ...user, subscriptionTier: newTier } : user
-      )
-    );
-    // Here you would call a server action to update Firestore
-    console.log(`User ${userId} tier changed to ${newTier}`);
-  };
+  const { data: users, loading: loadingUsers, error } = useCollection<User>(usersQuery);
 
-  const getTierVariant = (tier: User["subscriptionTier"]) => {
-    switch (tier) {
-      case "enterprise":
-        return "default";
-      case "basic":
-        return "secondary";
-      case "free":
-      default:
-        return "outline";
+  React.useEffect(() => {
+    if (!loading && !isAdmin) {
+      router.push('/');
+    }
+  }, [user, isAdmin, loading, router]);
+
+
+  const handleStatusChange = async (userId: string, newStatus: boolean) => {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, "users", userId);
+    try {
+      await updateDoc(userDocRef, {
+        subscriptionStatus: newStatus ? "active" : "inactive",
+      });
+    } catch (e) {
+      console.error("Error updating user status:", e);
     }
   };
 
+  const handleTierChange = async (
+    userId: string,
+    newTier: "free" | "basic" | "enterprise"
+  ) => {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, "users", userId);
+    try {
+      await updateDoc(userDocRef, {
+        subscriptionTier: newTier,
+      });
+    } catch (e) {
+      console.error("Error updating user tier:", e);
+    }
+  };
+
+  const handleAdminChange = async (userId: string, makeAdmin: boolean) => {
+    if (!firestore) return;
+    const userDocRef = doc(firestore, 'users', userId);
+    const roleDocRef = doc(firestore, 'roles_admin', userId);
+    try {
+        if (makeAdmin) {
+            await updateDoc(userDocRef, { role: 'admin' });
+            await setDoc(roleDocRef, {});
+        } else {
+            await updateDoc(userDocRef, { role: 'crew' });
+            // You might want to delete the role doc here.
+            // await deleteDoc(roleDocRef);
+        }
+    } catch (e) {
+        console.error("Error changing admin status", e);
+    }
+  };
+
+  if (loading || loadingUsers) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
+
+  if (!isAdmin) {
+    return null;
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground p-4 sm:p-8">
@@ -118,7 +150,7 @@ export default function AdminDashboard() {
                     </TableRow>
                 </TableHeader>
                 <TableBody>
-                    {users.length > 0 ? users.map((user) => (
+                    {(users && users.length > 0) ? users.map((user) => (
                     <TableRow key={user.id}>
                         <TableCell>
                             {user.email}
@@ -154,7 +186,7 @@ export default function AdminDashboard() {
                             </DropdownMenuContent>
                         </DropdownMenu>
                         </TableCell>
-                        <TableCell>{user.scans}</TableCell>
+                        <TableCell>{user.scans || 0}</TableCell>
                         <TableCell>
                             <Badge variant={user.subscriptionStatus === 'active' ? 'secondary' : 'destructive'} className={cn("capitalize", user.subscriptionStatus === 'active' && 'bg-green-700 text-green-100')}>
                                 {user.subscriptionStatus}
@@ -163,7 +195,7 @@ export default function AdminDashboard() {
                         <TableCell>
                            <Switch
                             checked={user.role === "admin"}
-                            // onCheckedChange={(checked) => handleAdminChange(user.id, checked)}
+                            onCheckedChange={(checked) => handleAdminChange(user.id, checked)}
                             aria-label="Admin Status"
                             />
                         </TableCell>
@@ -183,6 +215,5 @@ export default function AdminDashboard() {
     </div>
   );
 }
-
 
     
