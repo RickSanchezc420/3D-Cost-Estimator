@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
-import { getFirestore, doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { getApps, initializeApp } from "firebase/app";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, type Auth } from "firebase/auth";
+import { getFirestore, doc, setDoc, serverTimestamp, type Firestore } from "firebase/firestore";
+import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,26 +17,7 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { UserProfile } from "@/lib/types";
-import { cn } from "@/lib/utils";
-
-// This should ideally be in a separate config file, but placing it here for simplicity
-// to ensure it's available on the client.
-const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-};
-
-// Initialize Firebase
-if (getApps().length === 0) {
-  initializeApp(firebaseConfig);
-}
-
-const auth = getAuth();
-const firestore = getFirestore();
+import { firebaseConfig } from "@/firebase/config";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address." }),
@@ -48,6 +29,16 @@ export default function LoginPage() {
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [formType, setFormType] = React.useState<"login" | "register">("login");
+  const [firebaseInstances, setFirebaseInstances] = React.useState<{app: FirebaseApp, auth: Auth, firestore: Firestore} | null>(null);
+
+  React.useEffect(() => {
+    // This ensures firebase is initialized only on the client
+    const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
+    const auth = getAuth(app);
+    const firestore = getFirestore(app);
+    setFirebaseInstances({ app, auth, firestore });
+  }, []);
+
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -58,11 +49,13 @@ export default function LoginPage() {
   });
 
   const handleAuthSuccess = async (userCredential: any) => {
+    if (!firebaseInstances) return;
+    const { firestore } = firebaseInstances;
     const user = userCredential.user;
     if (!user) return;
 
-    // Special handling for your admin account
-    if (form.getValues("email") === 'dev@hof.lu') {
+    // Special handling for your admin account on registration
+    if (formType === 'register' && form.getValues("email") === 'dev@hof.lu') {
         const userRef = doc(firestore, "users", user.uid);
         const newUserProfile: Omit<UserProfile, 'id'> = {
             fullName: 'Admin User',
@@ -72,7 +65,7 @@ export default function LoginPage() {
             subscriptionStatus: 'active',
             createdAt: serverTimestamp(),
         };
-        await setDoc(userRef, newUserProfile);
+        await setDoc(userRef, newUserProfile, { merge: true });
     }
 
     toast({
@@ -83,6 +76,12 @@ export default function LoginPage() {
   };
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
+    if (!firebaseInstances) {
+        toast({ variant: "destructive", title: "Firebase not ready", description: "Please wait a moment and try again."});
+        return;
+    }
+    const { auth, firestore } = firebaseInstances;
+
     setIsSubmitting(true);
     try {
       if (formType === "login") {
@@ -113,6 +112,19 @@ export default function LoginPage() {
       setIsSubmitting(false);
     }
   };
+
+  if (!firebaseInstances) {
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-background p-4">
+            <Card className="w-full max-w-md">
+                <CardHeader className="text-center">
+                    <Logo className="mx-auto h-12 w-12 text-primary animate-pulse" />
+                    <CardTitle className="mt-4 text-2xl font-bold">Loading...</CardTitle>
+                </CardHeader>
+            </Card>
+        </div>
+    )
+  }
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">

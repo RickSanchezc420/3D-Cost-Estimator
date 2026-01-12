@@ -1030,5 +1030,3 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
-
-    
