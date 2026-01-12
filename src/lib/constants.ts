@@ -130,19 +130,25 @@ export const LAYER_HEIGHT_TIME_MULTIPLIER: { [key: number]: number } = {
 
 export const TIER_LIMITS = {
   free: {
-    printers: ["Elegoo Neptune 3 Pro"],
+    maxBuildVolume: { width: 220, height: 300, depth: 220 },
+    studioMode: 'manual',
     cloudStorage: 0,
-    multiModel: false,
+    priority: 'Standard',
+    support: 'AI Bot'
   },
   basic: {
-    printers: ["Elegoo Neptune 3 Pro"],
+    maxBuildVolume: { width: 400, height: 500, depth: 400 },
+    studioMode: 'auto-collage',
     cloudStorage: 20,
-    multiModel: false,
+    priority: 'Priority',
+    support: 'E-Mail'
   },
   enterprise: {
-    printers: ["Elegoo Neptune 3 Pro", "Elegoo Neptune 3 Max"],
+    maxBuildVolume: { width: Infinity, height: Infinity, depth: Infinity }, // Custom/Full Scale
+    studioMode: 'batch',
     cloudStorage: Infinity,
-    multiModel: true,
+    priority: 'Skip the Line',
+    support: 'IQ-163 Consulting',
+    printers: ["Elegoo Neptune 3 Max"], // Enterprise-only printers
   }
 };
-    

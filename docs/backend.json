@@ -17,17 +17,28 @@
         "role": {
           "type": "string",
           "description": "User role, e.g., 'crew' or 'admin'.",
-          "enum": ["crew", "admin"]
+          "enum": [
+            "crew",
+            "admin"
+          ]
         },
         "subscriptionTier": {
           "type": "string",
           "description": "The user's current subscription tier.",
-          "enum": ["free", "basic", "enterprise"]
+          "enum": [
+            "free",
+            "basic",
+            "enterprise"
+          ]
         },
         "subscriptionStatus": {
           "type": "string",
           "description": "The status of the user's subscription.",
-          "enum": ["active", "inactive", "cancelled"]
+          "enum": [
+            "active",
+            "inactive",
+            "cancelled"
+          ]
         },
         "createdAt": {
           "type": "string",
@@ -39,11 +50,20 @@
           "description": "Flag for Enterprise consulting requests."
         }
       },
-      "required": ["fullName", "email", "role", "subscriptionTier", "subscriptionStatus", "createdAt"]
+      "required": [
+        "fullName",
+        "email",
+        "role",
+        "subscriptionTier",
+        "subscriptionStatus",
+        "createdAt"
+      ]
     }
   },
   "auth": {
-    "providers": ["anonymous"]
+    "providers": [
+      "anonymous"
+    ]
   },
   "firestore": {
     "/users/{userId}": {
@@ -55,13 +75,9 @@
     "/roles_admin/{userId}": {
       "schema": {
         "type": "object",
-        "properties": {
-          "isAdmin": {
-            "type": "boolean"
-          }
-        }
+        "properties": {}
       },
-      "description": "A collection to store admin user IDs for secure access control."
+      "description": "A collection to store admin user IDs for secure access control. The existence of a document grants admin rights."
     }
   }
 }

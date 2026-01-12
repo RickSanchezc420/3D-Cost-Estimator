@@ -1,11 +1,25 @@
+rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
+    
+    // Helper function to check for admin privileges
+    function isAdmin() {
+      // Hardcoded superadmin + check for role document
+      return request.auth.token.email == 'simon@cheops.lu' || exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+    
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
     match /users/{userId} {
-      // User can read their own profile, admin can read any profile
-      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      // User can read their own profile, admin can read any profile or the full list
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
       
       // User can update non-critical fields. Admin can update anything.
-      allow update: if isAdmin() || (request.auth.uid == userId && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'subscriptionTier', 'subscriptionStatus']));
+      allow update: if isAdmin() || (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'subscriptionTier', 'subscriptionStatus']));
       
       // Allow user creation
       allow create: if request.auth != null;
@@ -14,11 +28,6 @@ service cloud.firestore {
     match /roles_admin/{userId} {
       // Only admins can read/write the admin roles collection for security
       allow read, write: if isAdmin();
-    }
-    
-    // Helper function to check for admin privileges
-    function isAdmin() {
-      return request.auth.token.email == 'simon@cheops.lu' || exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
   }
 }
