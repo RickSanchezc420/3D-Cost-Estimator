@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -6,9 +5,8 @@ import { useRouter } from "next/navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, type Auth } from "firebase/auth";
-import { getFirestore, doc, setDoc, serverTimestamp, type Firestore } from "firebase/firestore";
-import { getApps, initializeApp, type FirebaseApp } from "firebase/app";
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword } from "firebase/auth";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,7 +15,8 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { Logo } from "@/components/icons";
 import { UserProfile } from "@/lib/types";
-import { firebaseConfig } from "@/firebase/config";
+import { useAuth } from "@/hooks/useAuth";
+import { Loader2 } from "lucide-react";
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address." }),
@@ -27,18 +26,9 @@ const loginSchema = z.object({
 export default function LoginPage() {
   const router = useRouter();
   const { toast } = useToast();
+  const { auth, firestore, loading: authLoading } = useAuth();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [formType, setFormType] = React.useState<"login" | "register">("login");
-  const [firebaseInstances, setFirebaseInstances] = React.useState<{app: FirebaseApp, auth: Auth, firestore: Firestore} | null>(null);
-
-  React.useEffect(() => {
-    // This ensures firebase is initialized only on the client
-    const app = !getApps().length ? initializeApp(firebaseConfig) : getApps()[0];
-    const auth = getAuth(app);
-    const firestore = getFirestore(app);
-    setFirebaseInstances({ app, auth, firestore });
-  }, []);
-
 
   const form = useForm<z.infer<typeof loginSchema>>({
     resolver: zodResolver(loginSchema),
@@ -49,12 +39,10 @@ export default function LoginPage() {
   });
 
   const handleAuthSuccess = async (userCredential: any) => {
-    if (!firebaseInstances) return;
-    const { firestore } = firebaseInstances;
+    if (!firestore) return;
     const user = userCredential.user;
     if (!user) return;
 
-    // Special handling for your admin account on registration
     if (formType === 'register' && form.getValues("email") === 'dev@hof.lu') {
         const userRef = doc(firestore, "users", user.uid);
         const newUserProfile: Omit<UserProfile, 'id'> = {
@@ -76,11 +64,10 @@ export default function LoginPage() {
   };
 
   const onSubmit = async (values: z.infer<typeof loginSchema>) => {
-    if (!firebaseInstances) {
+    if (!auth || !firestore) {
         toast({ variant: "destructive", title: "Firebase not ready", description: "Please wait a moment and try again."});
         return;
     }
-    const { auth, firestore } = firebaseInstances;
 
     setIsSubmitting(true);
     try {
@@ -89,7 +76,6 @@ export default function LoginPage() {
         await handleAuthSuccess(userCredential);
       } else {
         const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password);
-        // Default profile for new users
         const userRef = doc(firestore, "users", userCredential.user.uid);
         const newUserProfile: Omit<UserProfile, 'id'> = {
           fullName: values.email.split('@')[0],
@@ -113,13 +99,13 @@ export default function LoginPage() {
     }
   };
 
-  if (!firebaseInstances) {
+  if (authLoading || !auth || !firestore) {
     return (
         <div className="flex min-h-screen items-center justify-center bg-background p-4">
             <Card className="w-full max-w-md">
                 <CardHeader className="text-center">
                     <Logo className="mx-auto h-12 w-12 text-primary animate-pulse" />
-                    <CardTitle className="mt-4 text-2xl font-bold">Loading...</CardTitle>
+                    <CardTitle className="mt-4 text-2xl font-bold">Initializing Firebase...</CardTitle>
                 </CardHeader>
             </Card>
         </div>
@@ -164,7 +150,7 @@ export default function LoginPage() {
                 )}
               />
               <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "Processing..." : (formType === 'login' ? "Sign In" : "Create Account")}
+                {isSubmitting ? <Loader2 className="animate-spin" /> : (formType === 'login' ? "Sign In" : "Create Account")}
               </Button>
             </form>
           </Form>
