@@ -1,3 +1,4 @@
+
 "use client";
 
 import * as React from "react";
@@ -648,40 +649,28 @@ ${settingsForm.getValues('modelDescription')}
 
                         </CardContent>
                         <CardFooter>
-                             <Alert>
-                                <Info className="h-4 w-4" />
-                                <AlertTitle>{t('external_sites_tip_title')}</AlertTitle>
-                                <AlertDescription>
-                                {t('external_sites_tip_desc')
+                           <Alert>
+                              <Info className="h-4 w-4" />
+                              <AlertTitle>{t('external_sites_tip_title')}</AlertTitle>
+                              <AlertDescription>
+                                  {t('external_sites_tip_desc')
                                     .split('<1>')
-                                    .map((part, i) =>
-                                    i === 1 ? (
-                                        <React.Fragment key={i}>
-                                        <a href="https://www.printables.com" target="_blank" rel="noopener noreferrer" className="underline">Printables.com</a>
-                                        {part.split('</1>')[1]}
-                                        </React.Fragment>
-                                    ) : (
-                                        part
-                                    )
-                                    )
-                                    .reduce((acc: React.ReactNode[], part: any) => {
-                                    if (typeof part === 'string') {
-                                        return acc.concat(
-                                        part.split('<2>').map((subPart: any, j: number) =>
-                                            j === 1 ? (
-                                            <React.Fragment key={`${j}-2`}>
-                                                <a href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer" className="underline">Thingiverse.com</a>
-                                                {subPart.split('</2>')[1]}
-                                            </React.Fragment>
-                                            ) : (
-                                            subPart
+                                    .flatMap((part, i) =>
+                                      i === 0
+                                        ? [part]
+                                        : [
+                                            <a key="link1" href="https://www.printables.com" target="_blank" rel="noopener noreferrer" className="underline">Printables.com</a>,
+                                            ...part.split('</1>').flatMap((subPart, j) =>
+                                              j === 0
+                                                ? [subPart]
+                                                : [
+                                                    <a key="link2" href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer" className="underline">Thingiverse.com</a>,
+                                                    subPart.split('</2>')[1] || '',
+                                                  ]
                                             )
-                                        )
-                                        );
-                                    }
-                                    return acc.concat(part);
-                                    }, [] as React.ReactNode[])}
-                                </AlertDescription>
+                                          ]
+                                    )}
+                              </AlertDescription>
                             </Alert>
                         </CardFooter>
                     </Card>
@@ -1146,3 +1135,4 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
+
