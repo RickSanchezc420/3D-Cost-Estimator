@@ -1,7 +1,6 @@
+
 "use client";
 
-import { useAuth } from "@/hooks/useAuth";
-import { useRouter } from "next/navigation";
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -39,6 +38,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
   ssr: false,
@@ -88,16 +88,7 @@ const costSchema = z.object({
 });
 
 export default function Home() {
-  const { user, userProfile, loading } = useAuth();
-  const router = useRouter();
-  
-  React.useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    }
-  }, [user, loading, router]);
-  
-  const subscriptionTier = userProfile?.subscriptionTier || 'free';
+  const subscriptionTier = 'free'; // Hardcoded for now
 
   const [appState, setAppState] = React.useState<AppState>("idle");
   const [files, setFiles] = React.useState<File[]>([]);
@@ -319,7 +310,7 @@ export default function Home() {
         variant: "destructive"
       })
       return;
-    };
+    }
     setAppState("estimating_cost");
     setCostEstimate(null);
     try {
@@ -472,10 +463,6 @@ ${settingsForm.getValues('modelDescription')}
     });
   };
 
-  if (loading || !user) {
-    return <div className="flex h-screen items-center justify-center">Loading...</div>;
-  }
-
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
       <header className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-b">
@@ -487,13 +474,11 @@ ${settingsForm.getValues('modelDescription')}
               </div>
           </div>
           <div className="flex items-center gap-2">
-            {userProfile?.role === 'admin' && (
-              <Link href="/admin" passHref>
-                <Button variant="outline" size="icon">
-                  <UserCog className="h-5 w-5" />
-                </Button>
-              </Link>
-            )}
+            <Link href="/admin" passHref>
+              <Button variant="outline" size="icon">
+                <UserCog className="h-5 w-5" />
+              </Button>
+            </Link>
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="icon">
