@@ -79,6 +79,7 @@ export default function LoginPage() {
         userCredential = await createUserWithEmailAndPassword(auth, email, password);
         const user = userCredential.user;
 
+        // Use toLowerCase() for case-insensitive comparison
         if (user.email?.toLowerCase() === 'dev@hof.lu') {
           const userDocRef = doc(firestore, 'users', user.uid);
           await setDoc(userDocRef, {
