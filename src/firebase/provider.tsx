@@ -1,10 +1,9 @@
-
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
-import { FirebaseApp, initializeApp, getApps } from 'firebase/app';
-import { Auth, getAuth } from 'firebase/auth';
-import { Firestore, getFirestore } from 'firebase/firestore';
+import React, { createContext, useContext } from 'react';
+import type { FirebaseApp } from 'firebase/app';
+import type { Auth } from 'firebase/auth';
+import type { Firestore } from 'firebase/firestore';
 
 interface FirebaseContextType {
   app: FirebaseApp | null;
@@ -18,50 +17,19 @@ const FirebaseContext = createContext<FirebaseContextType>({
   firestore: null,
 });
 
-export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
+export const FirebaseProvider: React.FC<{ 
+  children: React.ReactNode;
+  app: FirebaseApp;
+  auth: Auth;
+  firestore: Firestore;
+}> = ({
   children,
+  app,
+  auth,
+  firestore
 }) => {
-  const [firebase, setFirebase] = useState<FirebaseContextType>({
-    app: null,
-    auth: null,
-    firestore: null,
-  });
-
-  useEffect(() => {
-    const firebaseConfig = {
-      apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-      authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-      projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-      storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-      appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
-    };
-
-    if (firebaseConfig.apiKey) {
-      let app: FirebaseApp;
-      if (getApps().length === 0) {
-        app = initializeApp(firebaseConfig);
-      } else {
-        app = getApps()[0];
-      }
-      
-      const auth = getAuth(app);
-      const firestore = getFirestore(app);
-
-      setFirebase({ app, auth, firestore });
-    } else {
-      console.error("Firebase config is missing. Check your .env file or that you're in a client component.");
-    }
-  }, []);
-
-  const value = useMemo(() => firebase, [firebase]);
-
-  if (!value.app) {
-    return <div className="flex h-screen w-full items-center justify-center">Loading Firebase...</div>;
-  }
-
   return (
-    <FirebaseContext.Provider value={value}>
+    <FirebaseContext.Provider value={{ app, auth, firestore }}>
       {children}
     </FirebaseContext.Provider>
   );

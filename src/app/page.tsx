@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -91,6 +90,13 @@ const costSchema = z.object({
 export default function Home() {
   const { user, userProfile, loading } = useAuth();
   const router = useRouter();
+  
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push("/login");
+    }
+  }, [user, loading, router]);
+  
   const subscriptionTier = userProfile?.subscriptionTier || 'free';
 
   const [appState, setAppState] = React.useState<AppState>("idle");
@@ -109,12 +115,6 @@ export default function Home() {
   const [studioCollage, setStudioCollage] = React.useState<string | null>(null);
   const [studioGenerationProgress, setStudioGenerationProgress] = React.useState(0);
   const [studioGenerationStatus, setStudioGenerationStatus] = React.useState("");
-
-  React.useEffect(() => {
-    if (!loading && !user) {
-      router.push("/login");
-    }
-  }, [user, loading, router]);
   
   const t = React.useCallback((key: TranslationKey, ...args: (string | number)[]) => {
     let translation = translations[key]?.[language] || key;
@@ -487,11 +487,13 @@ ${settingsForm.getValues('modelDescription')}
               </div>
           </div>
           <div className="flex items-center gap-2">
-            <Link href="/admin" passHref>
-              <Button variant="outline" size="icon">
-                <UserCog className="h-5 w-5" />
-              </Button>
-            </Link>
+            {userProfile?.role === 'admin' && (
+              <Link href="/admin" passHref>
+                <Button variant="outline" size="icon">
+                  <UserCog className="h-5 w-5" />
+                </Button>
+              </Link>
+            )}
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant="outline" size="icon">

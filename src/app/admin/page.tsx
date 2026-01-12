@@ -1,4 +1,3 @@
-
 "use client";
 
 import * as React from "react";
@@ -26,9 +25,8 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { useCollection } from "@/firebase/use-collection";
+import { useCollection, useFirestore } from "@/firebase";
 import { collection, doc, updateDoc, setDoc, deleteDoc, getDoc } from "firebase/firestore";
-import { useFirestore } from "@/firebase";
 import type { UserProfile } from "@/lib/types";
 
 
@@ -38,9 +36,9 @@ export default function AdminDashboard() {
   const firestore = useFirestore();
 
   const usersQuery = React.useMemo(() => {
-    if (!firestore) return null;
+    if (!firestore || !isAdmin) return null;
     return collection(firestore, "users");
-  }, [firestore]);
+  }, [firestore, isAdmin]);
 
   const { data: users, loading: loadingUsers, error } = useCollection<UserProfile>(usersQuery);
 
@@ -102,9 +100,7 @@ export default function AdminDashboard() {
   }
 
   if (!isAdmin) {
-    // This will be briefly visible before the redirect happens in useEffect.
-    // You could also return a loading spinner here.
-    return null;
+    return <div className="flex h-screen items-center justify-center">Redirecting...</div>;
   }
 
   return (
@@ -190,7 +186,7 @@ export default function AdminDashboard() {
                             checked={user.role === "admin"}
                             onCheckedChange={(checked) => handleAdminChange(user.id, checked)}
                             aria-label="Admin Status"
-                            disabled={user.email === 'simon@cheops.lu'}
+                            disabled={user.email === 'simon@cheops.lu' || user.email === 'dev@hof.lu'}
                             />
                         </TableCell>
                     </TableRow>
