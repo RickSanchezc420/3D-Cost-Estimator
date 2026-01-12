@@ -9,6 +9,8 @@ import { Loader2, UploadCloud, File as FileIcon, Scaling, HardHat, Euro, Wrench,
 import { useForm, useWatch } from "react-hook-form";
 import * as z from "zod";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
@@ -90,7 +92,16 @@ const costSchema = z.object({
 });
 
 export default function Home() {
-  const { user, userProfile } = useAuth();
+  const { user, userProfile, loading } = useAuth();
+  const router = useRouter();
+
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push("/login");
+    }
+  }, [user, loading, router]);
+
+
   const subscriptionTier = userProfile?.subscriptionTier || 'free';
 
   const [appState, setAppState] = React.useState<AppState>("idle");
@@ -465,6 +476,10 @@ ${settingsForm.getValues('modelDescription')}
       })
     });
   };
+
+  if (loading || !user) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
@@ -1031,4 +1046,3 @@ ${settingsForm.getValues('modelDescription')}
     </div>
   );
 }
-

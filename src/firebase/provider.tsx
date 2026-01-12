@@ -1,53 +1,75 @@
 
 "use client";
 
-import { FirebaseApp } from "firebase/app";
-import { Auth } from "firebase/auth";
-import { Firestore } from "firebase/firestore";
-import * as React from "react";
+import React, { createContext, useContext, useEffect, useState, useMemo } from 'react';
+import { FirebaseApp, initializeApp, getApps } from 'firebase/app';
+import { Auth, getAuth } from 'firebase/auth';
+import { Firestore, getFirestore } from 'firebase/firestore';
 
 interface FirebaseContextType {
-  app: FirebaseApp;
-  auth: Auth;
-  firestore: Firestore;
+  app: FirebaseApp | null;
+  auth: Auth | null;
+  firestore: Firestore | null;
 }
 
-const FirebaseContext = React.createContext<FirebaseContextType | undefined>(
-  undefined
-);
+const FirebaseContext = createContext<FirebaseContextType>({
+  app: null,
+  auth: null,
+  firestore: null,
+});
 
-interface FirebaseProviderProps {
-  children: React.ReactNode;
-  app: FirebaseApp;
-  auth: Auth;
-  firestore: Firestore;
-}
-
-export function FirebaseProvider({
+export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
-  app,
-  auth,
-  firestore,
-}: FirebaseProviderProps) {
-  const value = React.useMemo(
-    () => ({ app, auth, firestore }),
-    [app, auth, firestore]
-  );
+}) => {
+  const [firebase, setFirebase] = useState<FirebaseContextType>({
+    app: null,
+    auth: null,
+    firestore: null,
+  });
+
+  useEffect(() => {
+    let app: FirebaseApp;
+    if (getApps().length === 0) {
+      const firebaseConfig = {
+        apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+        authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+        projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+        storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
+        messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
+        appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+      };
+      app = initializeApp(firebaseConfig);
+    } else {
+      app = getApps()[0];
+    }
+    
+    const auth = getAuth(app);
+    const firestore = getFirestore(app);
+
+    setFirebase({ app, auth, firestore });
+  }, []);
+
+  const value = useMemo(() => firebase, [firebase]);
+
+  if (!value.app) {
+    return <div className="flex h-screen w-full items-center justify-center">Loading Firebase...</div>;
+  }
+
   return (
     <FirebaseContext.Provider value={value}>
       {children}
     </FirebaseContext.Provider>
   );
-}
+};
 
 export const useFirebase = () => {
-  const context = React.useContext(FirebaseContext);
+  const context = useContext(FirebaseContext);
   if (context === undefined) {
     throw new Error("useFirebase must be used within a FirebaseProvider");
   }
   return context;
 };
 
-export const useFirebaseApp = () => useFirebase().app;
-export const useFirestore = () => useFirebase().firestore;
-export const useAuth = () => useFirebase().auth;
+export const useFirebaseApp = () => useFirebase()?.app;
+export const useFirestore = () => useFirebase()?.firestore;
+export const useAuth = () => useFirebase()?.auth;
