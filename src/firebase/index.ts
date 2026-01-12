@@ -1,3 +1,4 @@
+
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { getAuth, type Auth } from 'firebase/auth';
 import { getFirestore, type Firestore } from 'firebase/firestore';
@@ -10,9 +11,9 @@ let firestore: Firestore;
 function initializeFirebase() {
   if (getApps().length === 0) {
     app = initializeApp(firebaseConfig);
-    auth = getAuth(app);
-    firestore = getFirestore(app);
   }
+  auth = getAuth(app);
+  firestore = getFirestore(app);
   return { app, auth, firestore };
 }
 
@@ -22,5 +23,3 @@ export * from './provider';
 export * from './use-collection';
 export * from './use-doc';
 export * from './use-user';
-
-    

@@ -1,8 +1,10 @@
-'use client';
-import React, { createContext, useContext, ReactNode } from 'react';
-import { FirebaseApp } from 'firebase/app';
-import { Auth } from 'firebase/auth';
-import { Firestore } from 'firebase/firestore';
+
+"use client";
+
+import { FirebaseApp } from "firebase/app";
+import { Auth } from "firebase/auth";
+import { Firestore } from "firebase/firestore";
+import * as React from "react";
 
 interface FirebaseContextType {
   app: FirebaseApp;
@@ -10,48 +12,42 @@ interface FirebaseContextType {
   firestore: Firestore;
 }
 
-const FirebaseContext = createContext<FirebaseContextType | undefined>(
+const FirebaseContext = React.createContext<FirebaseContextType | undefined>(
   undefined
 );
 
 interface FirebaseProviderProps {
-  children: ReactNode;
+  children: React.ReactNode;
   app: FirebaseApp;
   auth: Auth;
   firestore: Firestore;
 }
 
-export const FirebaseProvider: React.FC<FirebaseProviderProps> = ({
+export function FirebaseProvider({
   children,
   app,
   auth,
   firestore,
-}) => {
+}: FirebaseProviderProps) {
+  const value = React.useMemo(
+    () => ({ app, auth, firestore }),
+    [app, auth, firestore]
+  );
   return (
-    <FirebaseContext.Provider value={{ app, auth, firestore }}>
+    <FirebaseContext.Provider value={value}>
       {children}
     </FirebaseContext.Provider>
   );
-};
+}
 
-export const useFirebase = (): FirebaseContextType => {
-  const context = useContext(FirebaseContext);
+export const useFirebase = () => {
+  const context = React.useContext(FirebaseContext);
   if (context === undefined) {
-    throw new Error('useFirebase must be used within a FirebaseProvider');
+    throw new Error("useFirebase must be used within a FirebaseProvider");
   }
   return context;
 };
 
-export const useFirebaseApp = (): FirebaseApp => {
-  return useFirebase().app;
-};
-
-export const useAuth = (): Auth => {
-  return useFirebase().auth;
-};
-
-export const useFirestore = (): Firestore => {
-  return useFirebase().firestore;
-};
-
-    
+export const useFirebaseApp = () => useFirebase().app;
+export const useFirestore = () => useFirebase().firestore;
+export const useAuth = () => useFirebase().auth;

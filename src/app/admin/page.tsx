@@ -26,7 +26,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useRouter } from "next/navigation";
-import { useCollection } from "@/firebase";
+import { useCollection } from "@/firebase/use-collection";
 import { collection, doc, updateDoc, setDoc } from "firebase/firestore";
 import { useFirestore } from "@/firebase";
 

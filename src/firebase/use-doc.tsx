@@ -1,31 +1,29 @@
-'use client';
-import { useState, useEffect } from 'react';
+
+"use client";
+
 import {
   onSnapshot,
   type DocumentReference,
-  type DocumentData,
-} from 'firebase/firestore';
+} from "firebase/firestore";
+import { useEffect, useState } from "react";
 
-export function useDoc<T extends DocumentData>(
-  ref: DocumentReference<T> | null
-) {
+export function useDoc<T>(reference: DocumentReference<T> | null) {
   const [data, setData] = useState<T | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
-    if (!ref) {
+    if (!reference) {
       setData(null);
       setLoading(false);
       return;
     }
-    
-    setLoading(true);
+
     const unsubscribe = onSnapshot(
-      ref,
-      (doc) => {
-        if (doc.exists()) {
-          setData({ ...doc.data(), id: doc.id } as T);
+      reference,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          setData(snapshot.data() as T);
         } else {
           setData(null);
         }
@@ -39,9 +37,7 @@ export function useDoc<T extends DocumentData>(
     );
 
     return () => unsubscribe();
-  }, [ref]);
+  }, [reference]);
 
   return { data, loading, error };
 }
-
-    

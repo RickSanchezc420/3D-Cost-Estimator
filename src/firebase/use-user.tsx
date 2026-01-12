@@ -1,9 +1,11 @@
-'use client';
-import { useState, useEffect } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
-import { useAuth } from './provider';
 
-export const useUser = () => {
+"use client";
+
+import { onAuthStateChanged, type User } from "firebase/auth";
+import { useEffect, useState } from "react";
+import { useAuth } from "./provider";
+
+export function useUser() {
   const auth = useAuth();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -17,6 +19,7 @@ export const useUser = () => {
         setLoading(false);
       },
       (error) => {
+        console.error(error);
         setError(error);
         setLoading(false);
       }
@@ -26,6 +29,4 @@ export const useUser = () => {
   }, [auth]);
 
   return { user, loading, error };
-};
-
-    
+}

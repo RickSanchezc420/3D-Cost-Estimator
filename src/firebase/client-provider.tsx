@@ -1,3 +1,4 @@
+
 'use client';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { FirebaseApp } from 'firebase/app';
@@ -47,5 +48,3 @@ export const FirebaseProvider: React.FC<{ children: React.ReactNode }> = ({
     </CoreFirebaseProvider>
   );
 };
-
-    
