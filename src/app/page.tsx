@@ -37,6 +37,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { Switch } from "@/components/ui/switch";
 
 
 const ModelViewer = dynamic(() => import('@/components/model-viewer').then(mod => mod.ModelViewer), {
@@ -86,6 +87,30 @@ const costSchema = z.object({
   materialColorName: z.string().min(1, "Please select a color/type."),
 });
 
+interface InfoTooltipProps {
+  children: React.ReactNode;
+  isTutorialMode: boolean;
+  content: React.ReactNode;
+}
+
+const InfoTooltip: React.FC<InfoTooltipProps> = ({ children, isTutorialMode, content }) => {
+  if (!isTutorialMode) {
+    return <>{children}</>;
+  }
+
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent className="max-w-xs z-[101]">
+          <p>{content}</p>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+};
+
+
 export default function Home() {
   const subscriptionTier = 'free'; // Hardcoded for now
 
@@ -99,6 +124,8 @@ export default function Home() {
   const [printCheck, setPrintCheck] = React.useState<PrintCheck>("not_checked");
   const { toast } = useToast();
   const [language, setLanguage] = React.useState<Language>("DE");
+  const [isTutorialMode, setIsTutorialMode] = React.useState(false);
+  const [isRainbowGlow, setIsRainbowGlow] = React.useState(false);
   
   // 3D Studio State
   const [studioFrontImage, setStudioFrontImage] = React.useState<string | null>(null);
@@ -448,6 +475,16 @@ ${settingsForm.getValues('modelDescription')}
         }
     }, 500);
   };
+  
+  const handleTutorialToggle = (checked: boolean) => {
+    setIsTutorialMode(checked);
+    if (checked) {
+      setIsRainbowGlow(true);
+      setTimeout(() => {
+        setIsRainbowGlow(false);
+      }, 5000);
+    }
+  };
 
   const isProcessing = ["loading_model", "processing_model", "estimating_cost", "suggesting_settings"].includes(appState);
 
@@ -463,7 +500,7 @@ ${settingsForm.getValues('modelDescription')}
   };
   
   return (
-    <div className="min-h-screen bg-background text-foreground" onDragEnter={handleDragEnter}>
+    <div className={cn("min-h-screen bg-background text-foreground", isRainbowGlow && "rainbow-glow-active")} onDragEnter={handleDragEnter}>
       <header className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 border-b">
           <div className="flex items-center gap-4">
               <Logo className="h-12 w-12 text-primary" />
@@ -472,23 +509,31 @@ ${settingsForm.getValues('modelDescription')}
                 <p className="text-muted-foreground">{t('app_subtitle')}</p>
               </div>
           </div>
-          <div className="flex items-center gap-2">
-            <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon">
-                        <Languages className="h-5 w-5"/>
-                        <span className="sr-only">{t('change_language')}</span>
-                    </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
-                        <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
-                            <Flag />
-                            <span>{label}</span>
-                        </DropdownMenuItem>
-                    ))}
-                </DropdownMenuContent>
-            </DropdownMenu>
+          <div className="flex items-center gap-4">
+             <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_tutorial_switch')}>
+                <div className="flex items-center space-x-2">
+                    <Switch id="tutorial-mode" checked={isTutorialMode} onCheckedChange={handleTutorialToggle} />
+                    <Label htmlFor="tutorial-mode">{t('tutorial_mode')}</Label>
+                </div>
+            </InfoTooltip>
+            <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_language_switcher')}>
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="icon">
+                            <Languages className="h-5 w-5"/>
+                            <span className="sr-only">{t('change_language')}</span>
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        {Object.entries(LANGUAGE_MAP).map(([langId, {label, flag: Flag}]) => (
+                            <DropdownMenuItem key={langId} onSelect={() => setLanguage(langId as Language)}>
+                                <Flag />
+                                <span>{label}</span>
+                            </DropdownMenuItem>
+                        ))}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            </InfoTooltip>
           </div>
       </header>
 
@@ -509,22 +554,28 @@ ${settingsForm.getValues('modelDescription')}
         )}
 
         <Tabs defaultValue="cost-estimator" className="w-full">
-          <TabsList className="grid w-full grid-cols-2">
-            <TabsTrigger value="cost-estimator">{t('tab_cost_estimator')}</TabsTrigger>
-            <TabsTrigger value="3d-studio">{t('tab_3d_studio')}</TabsTrigger>
-          </TabsList>
+            <TabsList className="grid w-full grid-cols-2">
+                <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_cost_estimator_tab')}>
+                    <TabsTrigger value="cost-estimator">{t('tab_cost_estimator')}</TabsTrigger>
+                </InfoTooltip>
+                <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_3d_studio_tab')}>
+                    <TabsTrigger value="3d-studio">{t('tab_3d_studio')}</TabsTrigger>
+                </InfoTooltip>
+            </TabsList>
           <TabsContent value="cost-estimator">
-            <div className="h-[60vh] w-full mt-8">
-              <ModelViewer 
-                  files={files} 
-                  objectsRef={objectsRef}
-                  onFilesUpdate={setFiles}
-                  onModelUpdate={onModelUpdate} 
-                  onModelError={(e) => { setError(e); setAppState("error"); }} 
-                  setAppState={setAppState}
-                  printer={selectedPrinter}
-                />
-            </div>
+            <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_model_viewer')}>
+              <div className="h-[60vh] w-full mt-8">
+                <ModelViewer 
+                    files={files} 
+                    objectsRef={objectsRef}
+                    onFilesUpdate={setFiles}
+                    onModelUpdate={onModelUpdate} 
+                    onModelError={(e) => { setError(e); setAppState("error"); }} 
+                    setAppState={setAppState}
+                    printer={selectedPrinter}
+                  />
+              </div>
+            </InfoTooltip>
             
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mt-8">
                 <div className="flex flex-col gap-8 lg:col-span-1">
@@ -538,40 +589,46 @@ ${settingsForm.getValues('modelDescription')}
                         <CardDescription>{t('upload_configure_desc')}</CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                          <div>
-                            <Label htmlFor="printer-select">{t('printer_label')}</Label>
-                            <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
-                              <SelectTrigger id="printer-select">
-                                <SelectValue placeholder={t('select_printer_placeholder')} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                {PRINTERS.map(printer => (
-                                  <SelectItem key={printer.name} value={printer.name} disabled={subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name)}>
-                                    {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
-                                    {subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name) && <Badge variant="outline" className="ml-2">{t('tier_enterprise')}</Badge>}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </div>
+                            <div>
+                                <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_printer_select')}>
+                                    <div>
+                                        <Label htmlFor="printer-select">{t('printer_label')}</Label>
+                                        <Select onValueChange={(value) => setSelectedPrinter(PRINTERS.find(p => p.name === value) || PRINTERS[0])} defaultValue={selectedPrinter.name}>
+                                        <SelectTrigger id="printer-select">
+                                            <SelectValue placeholder={t('select_printer_placeholder')} />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {PRINTERS.map(printer => (
+                                            <SelectItem key={printer.name} value={printer.name} disabled={subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name)}>
+                                                {printer.name} ({printer.buildVolume.width}x{printer.buildVolume.depth}x{printer.buildVolume.height}mm)
+                                                {subscriptionTier !== 'enterprise' && TIER_LIMITS.enterprise.printers.includes(printer.name) && <Badge variant="outline" className="ml-2">{t('tier_enterprise')}</Badge>}
+                                            </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                        </Select>
+                                    </div>
+                                </InfoTooltip>
+                            </div>
                           
                           <div className="flex items-center justify-between">
                             <Label htmlFor="file-upload">{t('model_files_label')}</Label>
                             {subscriptionTier === 'enterprise' && <Badge variant="outline" className="border-amber-500 text-amber-500">{t('feature_multi_model')}</Badge>}
                           </div>
 
-                          <div>
-                            <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple={subscriptionTier === 'enterprise'}
-                                    onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
-                            <label htmlFor="file-upload" 
-                                    className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
-                                                isProcessing ? "cursor-not-allowed opacity-50" : "")}>
-                                <div className="flex flex-col items-center justify-center pt-5 pb-6">
-                                    <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
-                                    <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">{t('click_to_upload')}</span> {t('or_drag_and_drop')}</p>
-                                </div>
-                            </label>
-                          </div>
+                           <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_file_upload')}>
+                              <div>
+                                <Input id="file-upload" type="file" accept=".stl,.obj,.3mf" className="hidden" multiple={subscriptionTier === 'enterprise'}
+                                        onChange={(e) => handleFileChange(e.target.files)} disabled={isProcessing} />
+                                <label htmlFor="file-upload" 
+                                        className={cn("flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg cursor-pointer hover:bg-accent transition-colors",
+                                                    isProcessing ? "cursor-not-allowed opacity-50" : "")}>
+                                    <div className="flex flex-col items-center justify-center pt-5 pb-6">
+                                        <Download className="w-8 h-8 mb-3 text-muted-foreground"/>
+                                        <p className="mb-2 text-sm text-muted-foreground"><span className="font-semibold">{t('click_to_upload')}</span> {t('or_drag_and_drop')}</p>
+                                    </div>
+                                </label>
+                              </div>
+                          </InfoTooltip>
 
                            {files.length > 0 && (
                               <div className="space-y-2">
@@ -590,6 +647,43 @@ ${settingsForm.getValues('modelDescription')}
                           )}
 
                         </CardContent>
+                        <CardFooter>
+                             <Alert>
+                                <Info className="h-4 w-4" />
+                                <AlertTitle>{t('external_sites_tip_title')}</AlertTitle>
+                                <AlertDescription>
+                                {t('external_sites_tip_desc')
+                                    .split('<1>')
+                                    .map((part, i) =>
+                                    i === 1 ? (
+                                        <React.Fragment key={i}>
+                                        <a href="https://www.printables.com" target="_blank" rel="noopener noreferrer" className="underline">Printables.com</a>
+                                        {part.split('</1>')[1]}
+                                        </React.Fragment>
+                                    ) : (
+                                        part
+                                    )
+                                    )
+                                    .reduce((acc: React.ReactNode[], part: any) => {
+                                    if (typeof part === 'string') {
+                                        return acc.concat(
+                                        part.split('<2>').map((subPart: any, j: number) =>
+                                            j === 1 ? (
+                                            <React.Fragment key={`${j}-2`}>
+                                                <a href="https://www.thingiverse.com" target="_blank" rel="noopener noreferrer" className="underline">Thingiverse.com</a>
+                                                {subPart.split('</2>')[1]}
+                                            </React.Fragment>
+                                            ) : (
+                                            subPart
+                                            )
+                                        )
+                                        );
+                                    }
+                                    return acc.concat(part);
+                                    }, [] as React.ReactNode[])}
+                                </AlertDescription>
+                            </Alert>
+                        </CardFooter>
                     </Card>
                     
                     {error && (
@@ -682,20 +776,24 @@ ${settingsForm.getValues('modelDescription')}
                                     name="modelComplexity"
                                     render={({ field }) => (
                                         <FormItem>
-                                        <FormLabel>{t('complexity_supports_label')}</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                            <FormControl>
-                                            <SelectTrigger>
-                                                <SelectValue placeholder={t('select_complexity_placeholder')} />
-                                            </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                            <SelectItem value="simple">{t('complexity_simple')}</SelectItem>
-                                            <SelectItem value="moderate">{t('complexity_moderate')}</SelectItem>
-                                            <SelectItem value="complex">{t('complexity_complex')}</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
+                                            <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_complexity_select')}>
+                                                <div>
+                                                    <FormLabel>{t('complexity_supports_label')}</FormLabel>
+                                                    <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                                        <FormControl>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder={t('select_complexity_placeholder')} />
+                                                        </SelectTrigger>
+                                                        </FormControl>
+                                                        <SelectContent>
+                                                        <SelectItem value="simple">{t('complexity_simple')}</SelectItem>
+                                                        <SelectItem value="moderate">{t('complexity_moderate')}</SelectItem>
+                                                        <SelectItem value="complex">{t('complexity_complex')}</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </div>
+                                            </InfoTooltip>
+                                            <FormMessage />
                                         </FormItem>
                                     )}
                                     />
@@ -704,21 +802,25 @@ ${settingsForm.getValues('modelDescription')}
                                       name="layerHeight"
                                       render={({ field }) => (
                                         <FormItem>
-                                          <FormLabel>{t('layer_height_quality_label')}</FormLabel>
-                                          <Select onValueChange={(val) => field.onChange(parseFloat(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                            <FormControl>
-                                              <SelectTrigger>
-                                                <SelectValue placeholder={t('select_quality_placeholder')} />
-                                              </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                              {LAYER_HEIGHTS.map(lh => (
-                                                <SelectItem key={lh.value} value={String(lh.value)}>
-                                                  {lh.label}
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
+                                          <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_layer_height_select')}>
+                                            <div>
+                                                <FormLabel>{t('layer_height_quality_label')}</FormLabel>
+                                                <Select onValueChange={(val) => field.onChange(parseFloat(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                                    <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={t('select_quality_placeholder')} />
+                                                    </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                    {LAYER_HEIGHTS.map(lh => (
+                                                        <SelectItem key={lh.value} value={String(lh.value)}>
+                                                        {lh.label}
+                                                        </SelectItem>
+                                                    ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                          </InfoTooltip>
                                           <FormMessage />
                                         </FormItem>
                                       )}
@@ -728,35 +830,39 @@ ${settingsForm.getValues('modelDescription')}
                                       name="materialTypeName"
                                       render={({ field }) => (
                                         <FormItem className="sm:col-span-2">
-                                          <FormLabel>{t('printing_material_label')}</FormLabel>
-                                          <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
-                                            <FormControl>
-                                              <SelectTrigger>
-                                                <SelectValue placeholder={t('select_material_placeholder')} />
-                                              </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                <SelectGroup>
-                                                    <SelectLabel>{t('material_group_standard')}</SelectLabel>
-                                                    {STANDARD_MATERIALS.map(m => (
-                                                        <SelectItem key={m.name} value={m.name}>
-                                                        {m.name}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectGroup>
-                                                <SelectGroup>
-                                                    <SelectLabel>{t('material_group_enterprise')}</SelectLabel>
-                                                    {ENTERPRISE_MATERIALS.map(m => (
-                                                        <SelectItem key={m.name} value={m.name} disabled={subscriptionTier !== 'enterprise'}>
-                                                            <div className="flex items-center justify-between w-full">
-                                                                <span>{m.name}</span>
-                                                                {subscriptionTier !== 'enterprise' && <Badge variant="outline" className="ml-2 border-amber-500 text-amber-500">{t('tier_enterprise')}</Badge>}
-                                                            </div>
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectGroup>
-                                            </SelectContent>
-                                          </Select>
+                                           <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_material_select')}>
+                                            <div>
+                                              <FormLabel>{t('printing_material_label')}</FormLabel>
+                                              <Select onValueChange={field.onChange} defaultValue={field.value} disabled={printCheck !== 'ok'}>
+                                                <FormControl>
+                                                  <SelectTrigger>
+                                                    <SelectValue placeholder={t('select_material_placeholder')} />
+                                                  </SelectTrigger>
+                                                </FormControl>
+                                                <SelectContent>
+                                                    <SelectGroup>
+                                                        <SelectLabel>{t('material_group_standard')}</SelectLabel>
+                                                        {STANDARD_MATERIALS.map(m => (
+                                                            <SelectItem key={m.name} value={m.name}>
+                                                            {m.name}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectGroup>
+                                                    <SelectGroup>
+                                                        <SelectLabel>{t('material_group_enterprise')}</SelectLabel>
+                                                        {ENTERPRISE_MATERIALS.map(m => (
+                                                            <SelectItem key={m.name} value={m.name} disabled={subscriptionTier !== 'enterprise'}>
+                                                                <div className="flex items-center justify-between w-full">
+                                                                    <span>{m.name}</span>
+                                                                    {subscriptionTier !== 'enterprise' && <Badge variant="outline" className="ml-2 border-amber-500 text-amber-500">{t('tier_enterprise')}</Badge>}
+                                                                </div>
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectGroup>
+                                                </SelectContent>
+                                              </Select>
+                                            </div>
+                                          </InfoTooltip>
                                           <FormMessage />
                                         </FormItem>
                                       )}
@@ -766,24 +872,28 @@ ${settingsForm.getValues('modelDescription')}
                                       name="materialColorName"
                                       render={({ field }) => (
                                         <FormItem>
-                                          <FormLabel>{t('color_type_label')}</FormLabel>
-                                          <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
-                                            <FormControl>
-                                              <SelectTrigger>
-                                                <SelectValue placeholder={t('select_color_type_placeholder')} />
-                                              </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                              {selectedMaterialType?.colors.map(c => (
-                                                <SelectItem key={c.name} value={c.name}>
-                                                  <div className="flex items-center gap-2">
-                                                    <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
-                                                    {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
-                                                  </div>
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
+                                          <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_color_select')}>
+                                            <div>
+                                                <FormLabel>{t('color_type_label')}</FormLabel>
+                                                <Select onValueChange={field.onChange} value={field.value} disabled={printCheck !== 'ok' || !selectedMaterialType}>
+                                                    <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={t('select_color_type_placeholder')} />
+                                                    </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                    {selectedMaterialType?.colors.map(c => (
+                                                        <SelectItem key={c.name} value={c.name}>
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="w-4 h-4 rounded-full border" style={{ background: c.hex }} />
+                                                            {c.name} {c.costMultiplier && c.costMultiplier !== 1.0 ? `(${c.costMultiplier > 1.0 ? '+' : ''}${((c.costMultiplier-1.0)*100).toFixed(0)}%)` : ''}
+                                                        </div>
+                                                        </SelectItem>
+                                                    ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                          </InfoTooltip>
                                           <FormMessage />
                                         </FormItem>
                                       )}
@@ -793,21 +903,25 @@ ${settingsForm.getValues('modelDescription')}
                                       name="infillPercentage"
                                       render={({ field }) => (
                                         <FormItem>
-                                          <FormLabel>{t('infill_density_label')}</FormLabel>
-                                          <Select onValueChange={(val) => field.onChange(parseInt(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
-                                            <FormControl>
-                                              <SelectTrigger>
-                                                <SelectValue placeholder={t('select_infill_density_placeholder')} />
-                                              </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                              {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
-                                                <SelectItem key={p} value={String(p)}>
-                                                  {p}%
-                                                </SelectItem>
-                                              ))}
-                                            </SelectContent>
-                                          </Select>
+                                          <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_infill_select')}>
+                                            <div>
+                                                <FormLabel>{t('infill_density_label')}</FormLabel>
+                                                <Select onValueChange={(val) => field.onChange(parseInt(val))} defaultValue={String(field.value)} disabled={printCheck !== 'ok'}>
+                                                    <FormControl>
+                                                    <SelectTrigger>
+                                                        <SelectValue placeholder={t('select_infill_density_placeholder')} />
+                                                    </SelectTrigger>
+                                                    </FormControl>
+                                                    <SelectContent>
+                                                    {[10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(p => (
+                                                        <SelectItem key={p} value={String(p)}>
+                                                        {p}%
+                                                        </SelectItem>
+                                                    ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </div>
+                                          </InfoTooltip>
                                           <FormMessage />
                                         </FormItem>
                                       )}
@@ -815,10 +929,12 @@ ${settingsForm.getValues('modelDescription')}
                                    
                                 </CardContent>
                                 <CardFooter className="flex flex-col items-start gap-4">
-                                    <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
-                                        <Euro className="mr-2 h-4 w-4" />
-                                        {t('estimate_cost_button')}
-                                    </Button>
+                                     <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_estimate_cost_button')}>
+                                        <Button type="submit" disabled={isProcessing || printCheck !== 'ok'}>
+                                            <Euro className="mr-2 h-4 w-4" />
+                                            {t('estimate_cost_button')}
+                                        </Button>
+                                     </InfoTooltip>
                                     {costEstimate && (
                                     <div className="w-full space-y-4 rounded-lg bg-secondary/30 p-4">
                                         <h3 className="font-bold text-lg">{t('estimated_cost_label')}: {formatCurrency(costEstimate.totalCost)}</h3>
@@ -851,24 +967,32 @@ ${settingsForm.getValues('modelDescription')}
                                 <CardContent className="space-y-4">
                                 <FormField control={settingsForm.control} name="modelDescription" render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>{t('model_description_label')}</FormLabel>
-                                        <FormControl>
-                                        <Textarea placeholder={t('model_description_placeholder')} {...field} />
-                                        </FormControl>
+                                        <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_model_description_input')}>
+                                            <div>
+                                                <FormLabel>{t('model_description_label')}</FormLabel>
+                                                <FormControl>
+                                                <Textarea placeholder={t('model_description_placeholder')} {...field} />
+                                                </FormControl>
+                                            </div>
+                                        </InfoTooltip>
                                         <FormMessage />
                                     </FormItem>
                                     )} />
                                 </CardContent>
                                 <CardFooter className="flex flex-col sm:flex-row items-start gap-4">
                                   <div className="flex flex-col sm:flex-row w-full sm:w-auto gap-2">
-                                    <Button type="submit" variant="secondary" disabled={isProcessing}>
-                                        {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
-                                        {t('suggest_settings_button')}
-                                    </Button>
-                                    <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
-                                        <Mail className="mr-2 h-4 w-4" />
-                                        {t('request_quote_button')}
-                                    </Button>
+                                     <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_suggest_settings_button')}>
+                                        <Button type="submit" variant="secondary" disabled={isProcessing}>
+                                            {appState === 'suggesting_settings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Wrench className="mr-2 h-4 w-4" />}
+                                            {t('suggest_settings_button')}
+                                        </Button>
+                                     </InfoTooltip>
+                                     <InfoTooltip isTutorialMode={isTutorialMode} content={t('tooltip_request_quote_button')}>
+                                        <Button onClick={handleRequestQuote} className="w-full sm:w-auto" variant="default" disabled={!settingsSuggestion}>
+                                            <Mail className="mr-2 h-4 w-4" />
+                                            {t('request_quote_button')}
+                                        </Button>
+                                      </InfoTooltip>
                                   </div>
                                 {settingsSuggestion && (
                                     <div className="w-full space-y-2 rounded-lg bg-secondary/30 p-4 text-sm mt-4 sm:mt-0">
